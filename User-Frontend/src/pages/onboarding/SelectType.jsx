@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Store, Users, Map, CheckCircle2, Loader2, Building2 } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
 
 const SelectType = () => {
   const navigate = useNavigate();
@@ -136,12 +137,15 @@ const SelectType = () => {
           </div>
           <span style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-title)', fontFamily: 'Plus Jakarta Sans' }}>BizTech</span>
         </div>
-        <button 
-          onClick={() => navigate('/')}
-          style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '14px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-        >
-          &larr; Back to Home
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <ThemeToggle />
+          <button 
+            onClick={() => navigate('/')}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '14px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            &larr; Back to Home
+          </button>
+        </div>
       </div>
 
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>

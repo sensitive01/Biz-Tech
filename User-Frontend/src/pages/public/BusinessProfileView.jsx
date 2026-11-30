@@ -18,6 +18,8 @@ import {
   Upload,
   Loader2
 } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
+import LanguageSelector from '@/components/LanguageSelector';
 
 const POPULAR_BUSINESS_TAGS = [
   'Retail', 'Wholesale', 'Kirana & Grocery', 'Supermarket',
@@ -243,6 +245,8 @@ const BusinessProfileView = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <ThemeToggle />
+          <LanguageSelector />
           <button
             onClick={() => setShowEdit(true)}
             style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', background: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '12.5px', fontWeight: '600', color: '#334155', cursor: 'pointer' }}

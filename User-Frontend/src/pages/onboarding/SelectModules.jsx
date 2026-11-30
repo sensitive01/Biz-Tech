@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Package, Archive, ShoppingCart, TrendingUp, Receipt, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
 
 const SelectModules = () => {
   const navigate = useNavigate();
@@ -58,8 +59,28 @@ const SelectModules = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--bg-color)' }}>
-      <div className="card animate-fade-in auth-card" style={{ maxWidth: '800px' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-color)' }}>
+      {/* Header */}
+      <div className="auth-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10, padding: '24px 32px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }} onClick={() => navigate('/')}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '32px', height: '32px', borderRadius: '8px', overflow: 'hidden' }}>
+            <img src="/logo.jpg" alt="BizTech Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          </div>
+          <span style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-title)', fontFamily: 'Plus Jakarta Sans' }}>BizTech</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <ThemeToggle />
+          <button 
+            onClick={() => navigate('/')}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '14px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            &larr; Back to Home
+          </button>
+        </div>
+      </div>
+
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="card animate-fade-in auth-card" style={{ maxWidth: '800px', width: '100%' }}>
         <h1 style={{ fontSize: '28px', marginBottom: '8px', textAlign: 'center' }}>Tailor Your Workspace</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '15px', marginBottom: '32px', textAlign: 'center', maxWidth: '600px', margin: '0 auto 32px auto' }}>
           Select the core modules you need for your business. You can always change these later in your settings.
@@ -111,7 +132,8 @@ const SelectModules = () => {
         </div>
       </div>
     </div>
-  );
+  </div>
+);
 };
 
 export default SelectModules;
