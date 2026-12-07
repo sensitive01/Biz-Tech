@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, Clock, AlertTriangle, CheckCircle2, ShieldAlert, AlertCircle, Sparkles } from 'lucide-react';
 import LanguageSelector from '@/components/LanguageSelector';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -7,6 +7,7 @@ import SubscriptionRenewalModal from '@/components/SubscriptionRenewalModal';
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
 
   const [email, setEmail] = useState('');
@@ -14,7 +15,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pendingApprovalInfo, setPendingApprovalInfo] = useState(null);
-  const [rejectionInfo, setRejectionInfo] = useState(null);
+  const [rejectionInfo, setRejectionInfo] = useState(() => location.state?.rejectedNotice || null);
   const [expiredInfo, setExpiredInfo] = useState(null);
   const [showRenewalModal, setShowRenewalModal] = useState(false);
 

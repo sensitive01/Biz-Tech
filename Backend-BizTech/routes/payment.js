@@ -314,7 +314,8 @@ router.get('/my-subscriptions', authTenant, async (req, res) => {
         billingCycle: app.billingCycle || 'Monthly',
         reviewedBy: app.reviewedBy || '',
         reviewedAt: app.reviewedAt,
-        rejectionReason: app.rejectionReason || ''
+        rejectionReason: app.rejectionReason || '',
+        reuploadReason: app.reuploadReason || ''
       };
     });
 
@@ -396,6 +397,129 @@ router.get('/my-subscriptions', authTenant, async (req, res) => {
   } catch (err) {
     console.error('Error fetching tenant subscriptions:', err);
     res.status(500).json({ success: false, message: err.message || 'Failed to retrieve payment history' });
+  }
+});
+
+// @route   POST /api/payment/reupload-proof
+// @desc    Allow tenant owner to reupload clearer UPI payment proof when requested by admin
+// @access  Authenticated Tenant
+router.post('/reupload-proof', authTenant, async (req, res) => {
+  try {
+    if (req.user.role && req.user.role !== 'owner') {
+      return res.status(403).json({ success: false, message: 'Only the workspace owner can reupload payment proof.' });
+    }
+
+    const { proofUrl, originalFileName, fileType, utrNumber } = req.body;
+    const cleanProofUrl = (proofUrl || '').trim();
+    const cleanUtr = (utrNumber || '').trim();
+
+    if (!cleanProofUrl) {
+      return res.status(400).json({ success: false, message: 'Please upload a clear payment screenshot or receipt before submitting.' });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Tenant workspace account not found.' });
+    }
+
+    if (user.subscriptionStatus === 'Rejected') {
+      return res.status(403).json({ success: false, isRejected: true, message: 'Your payment verification was rejected. Login access is blocked.' });
+    }
+
+    if (user.subscriptionStatus !== 'Reupload Requested' && user.subscriptionStatus !== 'Pending Approval') {
+      return res.status(400).json({ success: false, message: 'Payment proof reupload is only available when verification is pending or reupload is requested.' });
+    }
+
+    let approval = null;
+    if (user.paymentProof?.approvalId) {
+      approval = await PaymentApproval.findById(user.paymentProof.approvalId);
+    }
+    if (!approval) {
+      approval = await PaymentApproval.findOne({ tenantId: user._id }).sort({ createdAt: -1 });
+    }
+
+    const now = new Date();
+    const resolvedUtr = cleanUtr || approval?.utrNumber || user.paymentProof?.utrNumber || user.subscription?.transactionId || '';
+
+    if (approval) {
+      const previousStatus = approval.status;
+      approval.proofUrl = cleanProofUrl;
+      if (originalFileName) approval.originalFileName = originalFileName.trim();
+      if (fileType) approval.fileType = fileType.trim();
+      if (resolvedUtr) approval.utrNumber = resolvedUtr;
+      approval.status = 'Pending';
+      approval.reuploadReason = '';
+      approval.rejectionReason = '';
+      approval.history.push({
+        action: 'Proof Reuploaded',
+        previousStatus,
+        newStatus: 'Pending',
+        actor: user.ownerName || user.fullName || 'Tenant Owner',
+        note: `Updated payment proof reuploaded${resolvedUtr ? ` (UTR: ${resolvedUtr})` : ''}`,
+        timestamp: now
+      });
+      await approval.save();
+    } else {
+      approval = new PaymentApproval({
+        tenantId: user._id,
+        businessName: user.businessName || 'Workspace',
+        ownerName: user.ownerName || user.fullName || 'Tenant Owner',
+        email: user.email,
+        phone: user.businessPhone || user.phone || '',
+        panNumber: user.panNumber || '',
+        businessType: user.businessType || 1,
+        planId: user.subscription?.planId || '',
+        planName: user.subscription?.planName || 'Starter Plan',
+        billingCycle: user.subscription?.billingCycle || 'Monthly',
+        amount: Number(user.subscription?.amount) || 0,
+        paymentMethod: 'UPI (Admin QR)',
+        utrNumber: resolvedUtr,
+        proofUrl: cleanProofUrl,
+        originalFileName: (originalFileName || '').trim(),
+        fileType: (fileType || '').trim(),
+        status: 'Pending',
+        history: [{
+          action: 'Proof Reuploaded',
+          previousStatus: 'Reupload Requested',
+          newStatus: 'Pending',
+          actor: user.ownerName || user.fullName || 'Tenant Owner',
+          note: `Payment proof reuploaded${resolvedUtr ? ` (UTR: ${resolvedUtr})` : ''}`,
+          timestamp: now
+        }]
+      });
+      await approval.save();
+    }
+
+    user.subscriptionStatus = 'Pending Approval';
+    if (!user.subscription) user.subscription = {};
+    user.subscription.paymentStatus = 'Pending Approval';
+    if (resolvedUtr) user.subscription.transactionId = resolvedUtr;
+
+    user.paymentProof = {
+      approvalId: approval._id,
+      utrNumber: resolvedUtr,
+      proofUrl: cleanProofUrl,
+      originalFileName: (originalFileName || approval.originalFileName || '').trim(),
+      status: 'Pending',
+      submittedAt: now,
+      reviewedAt: null,
+      reviewedBy: '',
+      rejectionReason: '',
+      reuploadReason: ''
+    };
+
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Payment proof reuploaded successfully! Your proof is back under admin review.',
+      approval,
+      subscriptionStatus: user.subscriptionStatus,
+      paymentProof: user.paymentProof
+    });
+  } catch (err) {
+    console.error('Error reuploading payment proof:', err);
+    res.status(500).json({ success: false, message: err.message || 'Failed to reupload payment proof' });
   }
 });
 

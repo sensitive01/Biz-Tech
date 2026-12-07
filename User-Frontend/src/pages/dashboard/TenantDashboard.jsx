@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { IndianRupee, Users, Store, Activity, Calendar, FileText, Settings, ArrowUpRight, ArrowDownRight, CreditCard, Clock, CheckCircle2, MapPin, UserCheck, Phone, Package, Archive, ShoppingCart, TrendingUp, ShieldCheck, Wrench, Sparkles } from 'lucide-react';
+import { IndianRupee, Users, Store, Activity, Calendar, FileText, Settings, ArrowUpRight, ArrowDownRight, CreditCard, Clock, CheckCircle2, MapPin, UserCheck, Phone, Package, Archive, ShoppingCart, TrendingUp, ShieldCheck, Wrench, Sparkles, Upload, AlertTriangle, X, Eye, RefreshCw } from 'lucide-react';
 import SubscriptionRenewalModal from '@/components/SubscriptionRenewalModal';
 
 const TenantDashboard = () => {
@@ -20,6 +21,15 @@ const TenantDashboard = () => {
   const [employeeCount, setEmployeeCount] = useState(0);
   const [showRenewalModal, setShowRenewalModal] = useState(false);
 
+  // Proof Reupload Modal State
+  const [showReuploadModal, setShowReuploadModal] = useState(false);
+  const [reuploadFile, setReuploadFile] = useState(null);
+  const [reuploadPreview, setReuploadPreview] = useState('');
+  const [reuploadUtr, setReuploadUtr] = useState('');
+  const [reuploadLoading, setReuploadLoading] = useState(false);
+  const [reuploadError, setReuploadError] = useState('');
+  const [reuploadSuccess, setReuploadSuccess] = useState('');
+
   useEffect(() => {
     const fetchMe = async () => {
       try {
@@ -28,6 +38,26 @@ const TenantDashboard = () => {
         const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/me`, {
           headers: { Authorization: `Bearer ${token}` }
         });
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          if (errData?.isRejected || errData?.subscriptionStatus === 'Rejected') {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('modules');
+            localStorage.removeItem('tenantType');
+            localStorage.removeItem('activeBusiness');
+            navigate('/login', {
+              replace: true,
+              state: {
+                rejectedNotice: {
+                  message: errData.message || 'Your payment verification was rejected by admin.',
+                  rejectionReason: errData.rejectionReason || ''
+                }
+              }
+            });
+            return;
+          }
+        }
         if (res.ok) {
           const freshUser = await res.json();
           setCurrentUser(freshUser);
@@ -133,11 +163,101 @@ const TenantDashboard = () => {
   const stats = getStats();
   const activities = getRecentActivity();
 
+  const subStatus = currentUser?.subscriptionStatus;
+  const isOwnerRole = !currentUser?.role || currentUser.role === 'owner';
+  const isPendingApproval = subStatus === 'Pending Approval';
+  const isReuploadRequested = subStatus === 'Reupload Requested';
+
+  const openReuploadModal = () => {
+    setReuploadUtr(currentUser?.paymentProof?.utrNumber || currentUser?.subscription?.transactionId || '');
+    setReuploadFile(null);
+    setReuploadPreview('');
+    setReuploadError('');
+    setShowReuploadModal(true);
+  };
+
+  const handleReuploadFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setReuploadError('File size must be under 15MB.');
+      return;
+    }
+    setReuploadError('');
+    setReuploadFile(file);
+    if (file.type?.startsWith('image/')) {
+      setReuploadPreview(URL.createObjectURL(file));
+    } else {
+      setReuploadPreview('');
+    }
+  };
+
+  const handleSubmitReupload = async (e) => {
+    e.preventDefault();
+    setReuploadError('');
+    if (!reuploadFile) {
+      setReuploadError('Please select a new payment screenshot or PDF receipt.');
+      return;
+    }
+
+    try {
+      setReuploadLoading(true);
+      const token = localStorage.getItem('token');
+
+      const formData = new FormData();
+      formData.append('proof', reuploadFile);
+
+      const uploadRes = await fetch(`${import.meta.env.VITE_API_URL}/api/payment/upload-proof`, {
+        method: 'POST',
+        body: formData
+      });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok || !uploadData.success) {
+        throw new Error(uploadData.message || 'Failed to upload payment proof file');
+      }
+
+      const submitRes = await fetch(`${import.meta.env.VITE_API_URL}/api/payment/reupload-proof`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          proofUrl: uploadData.fileUrl,
+          originalFileName: uploadData.originalName || reuploadFile.name,
+          fileType: uploadData.mimetype || reuploadFile.type || '',
+          utrNumber: reuploadUtr.trim()
+        })
+      });
+
+      const submitData = await submitRes.json();
+      if (!submitRes.ok || !submitData.success) {
+        throw new Error(submitData.message || 'Failed to submit new payment proof');
+      }
+
+      const updatedUser = {
+        ...currentUser,
+        subscriptionStatus: submitData.subscriptionStatus || 'Pending Approval',
+        paymentProof: submitData.paymentProof || currentUser?.paymentProof
+      };
+      setCurrentUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event('userProfileUpdated'));
+
+      setShowReuploadModal(false);
+      setReuploadSuccess(submitData.message || 'New payment proof uploaded successfully! Awaiting admin verification.');
+    } catch (err) {
+      setReuploadError(err.message || 'Error uploading payment proof');
+    } finally {
+      setReuploadLoading(false);
+    }
+  };
+
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto', animation: 'fadeIn 0.3s ease-out' }}>
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '32px', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: '700', color: '#0F172A', marginBottom: '8px', letterSpacing: '-0.5px' }}>
             {currentUser?.role === 'employee' 
@@ -167,6 +287,166 @@ const TenantDashboard = () => {
           </button>
         </div>
       </div>
+
+      {/* Reupload Success Alert */}
+      {reuploadSuccess && (
+        <div style={{
+          background: '#ECFDF5',
+          border: '1px solid #A7F3D0',
+          borderRadius: '14px',
+          padding: '14px 18px',
+          marginBottom: '20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          color: '#065F46'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px', fontWeight: '600' }}>
+            <CheckCircle2 size={18} color="#059669" />
+            <span>{reuploadSuccess}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReuploadSuccess('')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#047857', display: 'flex' }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Payment Reupload Requested Banner */}
+      {isReuploadRequested && (
+        <div style={{
+          background: 'linear-gradient(135deg, #F5F3FF 0%, #FFFBEB 100%)',
+          border: '1.5px solid #C4B5FD',
+          borderRadius: '16px',
+          padding: '20px 24px',
+          marginBottom: '24px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '16px',
+          boxShadow: '0 4px 14px rgba(124, 58, 237, 0.08)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', flex: '1 1 360px' }}>
+            <div style={{
+              width: '44px', height: '44px', borderRadius: '12px',
+              background: '#EDE9FE', color: '#6D28D9',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+            }}>
+              <AlertTriangle size={22} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#4C1D95' }}>
+                  Action Required: Please Reupload Payment Proof
+                </h3>
+                <span style={{ fontSize: '11px', fontWeight: '700', background: '#DDD6FE', color: '#5B21B6', padding: '2px 9px', borderRadius: '12px' }}>
+                  Reupload Requested
+                </span>
+              </div>
+              <p style={{ margin: '0 0 6px 0', fontSize: '13.5px', color: '#334155', lineHeight: '1.5' }}>
+                <strong>Admin Note:</strong>{' '}
+                {currentUser?.paymentProof?.reuploadReason || currentUser?.paymentProof?.rejectionReason || 'The uploaded payment proof image is unclear or details are not visible properly. Please upload a clearer screenshot or PDF.'}
+              </p>
+              {currentUser?.paymentProof?.utrNumber && (
+                <div style={{ fontSize: '12px', color: '#64748B' }}>
+                  Current UTR: <strong style={{ fontFamily: 'monospace', color: '#0F172A' }}>{currentUser.paymentProof.utrNumber}</strong>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {isOwnerRole ? (
+              <button
+                type="button"
+                onClick={openReuploadModal}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '11px 20px',
+                  background: '#7C3AED',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '10px',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(124, 58, 237, 0.25)'
+                }}
+              >
+                <Upload size={16} /> Reupload Payment Proof
+              </button>
+            ) : (
+              <span style={{ fontSize: '12.5px', fontWeight: '600', color: '#6D28D9', background: 'white', padding: '8px 12px', borderRadius: '8px', border: '1px solid #DDD6FE' }}>
+                Please notify the workspace owner to reupload proof.
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Pending Admin Approval Banner (Non-blocking) */}
+      {isPendingApproval && (
+        <div style={{
+          background: '#FFFBEB',
+          border: '1px solid #FDE68A',
+          borderRadius: '14px',
+          padding: '16px 22px',
+          marginBottom: '24px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '14px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 320px' }}>
+            <div style={{
+              width: '40px', height: '40px', borderRadius: '10px',
+              background: '#FEF3C7', color: '#D97706',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+            }}>
+              <Clock size={20} />
+            </div>
+            <div>
+              <div style={{ fontSize: '14.5px', fontWeight: '800', color: '#92400E', marginBottom: '2px' }}>
+                UPI Payment Verification Pending Admin Approval
+              </div>
+              <div style={{ fontSize: '13px', color: '#B45309', lineHeight: '1.45' }}>
+                Your workspace remains open while the platform administrator verifies your payment receipt
+                {currentUser?.paymentProof?.utrNumber ? ` (UTR: ${currentUser.paymentProof.utrNumber})` : ''}.
+              </div>
+            </div>
+          </div>
+
+          {isOwnerRole && (
+            <button
+              type="button"
+              onClick={openReuploadModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                background: 'white',
+                color: '#B45309',
+                border: '1px solid #FCD34D',
+                borderRadius: '8px',
+                fontSize: '12.5px',
+                fontWeight: '700',
+                cursor: 'pointer'
+              }}
+            >
+              <Upload size={14} /> Update / Reupload Proof
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Single Branch Card for Type 2 */}
       {tenantType === 2 && (
@@ -431,7 +711,25 @@ const TenantDashboard = () => {
                 <CreditCard size={20} color="#60A5FA" />
               </div>
               <div>
-                <h2 style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>Active Workspace Subscription</h2>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <h2 style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>
+                    {isReuploadRequested
+                      ? 'Subscription Verification — Reupload Requested'
+                      : isPendingApproval
+                      ? 'Subscription Verification — Pending Approval'
+                      : 'Active Workspace Subscription'}
+                  </h2>
+                  {isReuploadRequested && (
+                    <span style={{ fontSize: '11px', fontWeight: '700', background: 'rgba(139, 92, 246, 0.25)', color: '#DDD6FE', padding: '2px 9px', borderRadius: '12px', border: '1px solid rgba(167, 139, 250, 0.4)' }}>
+                      Action Required
+                    </span>
+                  )}
+                  {isPendingApproval && (
+                    <span style={{ fontSize: '11px', fontWeight: '700', background: 'rgba(245, 158, 11, 0.2)', color: '#FDE68A', padding: '2px 9px', borderRadius: '12px', border: '1px solid rgba(251, 191, 36, 0.35)' }}>
+                      Under Admin Review
+                    </span>
+                  )}
+                </div>
                 <span style={{ fontSize: '12px', color: '#94A3B8' }}>
                   {currentUser?.subscription?.billingCycle === 'Annual' ? 'Annual Subscription (365 Days Validity)' : 'Monthly Subscription (30 Days Validity)'}
                 </span>
@@ -500,6 +798,183 @@ const TenantDashboard = () => {
           setShowRenewalModal(false);
         }}
       />
+
+      {/* Reupload Payment Proof Modal */}
+      {showReuploadModal && createPortal(
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '20px'
+        }}>
+          <div style={{
+            background: 'white',
+            borderRadius: '18px',
+            border: '1px solid #E2E8F0',
+            maxWidth: '500px',
+            width: '100%',
+            padding: '26px',
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)',
+            maxHeight: '90vh',
+            overflowY: 'auto'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#7C3AED' }}>
+                <Upload size={22} />
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0F172A' }}>
+                  Reupload Payment Proof
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReuploadModal(false)}
+                style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {(currentUser?.paymentProof?.reuploadReason || currentUser?.paymentProof?.rejectionReason) && (
+              <div style={{ background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: '10px', padding: '12px 14px', fontSize: '13px', color: '#5B21B6', marginBottom: '16px', lineHeight: '1.5' }}>
+                <strong>Admin Note:</strong>{' '}
+                {currentUser?.paymentProof?.reuploadReason || currentUser?.paymentProof?.rejectionReason}
+              </div>
+            )}
+
+            {currentUser?.paymentProof?.proofUrl && (
+              <div style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '9px', padding: '8px 12px', fontSize: '12px' }}>
+                <span style={{ color: '#64748B', fontWeight: '600' }}>Previously Uploaded Proof</span>
+                <a
+                  href={currentUser.paymentProof.proofUrl.startsWith('http') ? currentUser.paymentProof.proofUrl : `${import.meta.env.VITE_API_URL}${currentUser.paymentProof.proofUrl}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#2563EB', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
+                >
+                  <Eye size={14} /> View Current Proof
+                </a>
+              </div>
+            )}
+
+            {reuploadError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', marginBottom: '14px' }}>
+                {reuploadError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitReupload}>
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+                  UPI Reference / UTR Number
+                </label>
+                <input
+                  type="text"
+                  value={reuploadUtr}
+                  onChange={(e) => setReuploadUtr(e.target.value)}
+                  placeholder="Enter 12-digit UTR / Transaction ID"
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '9px',
+                    border: '1px solid #CBD5E1',
+                    fontSize: '13.5px',
+                    fontFamily: 'monospace',
+                    boxSizing: 'border-box',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+                  Upload Clear Payment Screenshot or PDF Receipt *
+                </label>
+                <label style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  padding: '22px 16px',
+                  borderRadius: '12px',
+                  border: '2px dashed #C4B5FD',
+                  background: '#FAF5FF',
+                  cursor: 'pointer',
+                  textAlign: 'center'
+                }}>
+                  <Upload size={24} color="#7C3AED" />
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#5B21B6' }}>
+                    {reuploadFile ? reuploadFile.name : 'Click to choose screenshot or PDF (Max 15MB)'}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#64748B' }}>
+                    Make sure the UTR number, amount, and payment status are clearly visible
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={handleReuploadFileChange}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+
+                {reuploadPreview && (
+                  <div style={{ marginTop: '12px', textAlign: 'center', background: '#F8FAFC', padding: '10px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+                    <img
+                      src={reuploadPreview}
+                      alt="New payment proof preview"
+                      style={{ maxWidth: '100%', maxHeight: '180px', borderRadius: '8px', objectFit: 'contain' }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowReuploadModal(false)}
+                  disabled={reuploadLoading}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '9px',
+                    border: '1px solid #CBD5E1',
+                    background: '#F1F5F9',
+                    color: '#475569',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reuploadLoading}
+                  style={{
+                    padding: '10px 20px',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: '#7C3AED',
+                    color: 'white',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    cursor: reuploadLoading ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px'
+                  }}
+                >
+                  {reuploadLoading ? <><RefreshCw size={15} className="animate-spin" /> Uploading...</> : <><Upload size={15} /> Submit New Proof</>}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
 
     </div>
   );

@@ -58,8 +58,45 @@ const TenantLayout = () => {
         const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/me`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          if (errData?.isRejected || errData?.subscriptionStatus === 'Rejected') {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('modules');
+            localStorage.removeItem('tenantType');
+            localStorage.removeItem('activeBusiness');
+            navigate('/login', {
+              replace: true,
+              state: {
+                rejectedNotice: {
+                  message: errData.message || 'Your payment verification was rejected by admin.',
+                  rejectionReason: errData.rejectionReason || ''
+                }
+              }
+            });
+            return;
+          }
+        }
         if (res.ok) {
           const data = await res.json();
+          if (data?.subscriptionStatus === 'Rejected') {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('modules');
+            localStorage.removeItem('tenantType');
+            localStorage.removeItem('activeBusiness');
+            navigate('/login', {
+              replace: true,
+              state: {
+                rejectedNotice: {
+                  message: 'Your payment verification was rejected by admin.',
+                  rejectionReason: data.paymentProof?.rejectionReason || ''
+                }
+              }
+            });
+            return;
+          }
           setCurrentUser(data);
           localStorage.setItem('user', JSON.stringify(data));
           if (data.workspaceTemplate) {

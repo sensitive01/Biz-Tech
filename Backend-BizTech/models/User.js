@@ -195,7 +195,7 @@ const UserSchema = new mongoose.Schema({
   }],
   subscriptionStatus: {
     type: String,
-    enum: ['Active', 'Trial', 'Pending Renewal', 'Expired', 'Cancelled', 'Pending Approval', 'Rejected'],
+    enum: ['Active', 'Trial', 'Pending Renewal', 'Expired', 'Cancelled', 'Pending Approval', 'Reupload Requested', 'Rejected'],
     default: 'Active'
   },
   paymentProof: {
@@ -205,13 +205,14 @@ const UserSchema = new mongoose.Schema({
     originalFileName: { type: String, default: '' },
     status: {
       type: String,
-      enum: ['Pending', 'Approved', 'Rejected'],
+      enum: ['Pending', 'Reupload Requested', 'Approved', 'Rejected'],
       default: 'Pending'
     },
     submittedAt: { type: Date },
     reviewedAt: { type: Date },
     reviewedBy: { type: String, default: '' },
-    rejectionReason: { type: String, default: '' }
+    rejectionReason: { type: String, default: '' },
+    reuploadReason: { type: String, default: '' }
   },
   subscriptionBillingCycle: {
     type: String,

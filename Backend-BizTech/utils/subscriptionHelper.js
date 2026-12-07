@@ -51,8 +51,12 @@ const formatDateString = (date) => {
 const isSubscriptionExpired = (user) => {
   if (!user) return false;
 
-  // Pending approval or rejected are not expired yet; they are waiting for or denied verification
-  if (user.subscriptionStatus === 'Pending Approval' || user.subscriptionStatus === 'Rejected') {
+  // Pending approval, reupload requested, or rejected are not expired; they are waiting for or denied verification
+  if (
+    user.subscriptionStatus === 'Pending Approval' ||
+    user.subscriptionStatus === 'Reupload Requested' ||
+    user.subscriptionStatus === 'Rejected'
+  ) {
     return false;
   }
 

@@ -203,6 +203,11 @@ const CustomerDirectory = () => {
     let sortableItems = [...filteredCustomers];
     if (sortConfig.key !== null) {
       sortableItems.sort((a, b) => {
+        if (sortConfig.key === 'createdAt') {
+          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return sortConfig.direction === 'asc' ? timeA - timeB : timeB - timeA;
+        }
         let valA = a[sortConfig.key] || '';
         let valB = b[sortConfig.key] || '';
         if (typeof valA === 'string') valA = valA.toLowerCase();
@@ -539,35 +544,38 @@ const CustomerDirectory = () => {
       {/* Data Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto', width: '100%' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '1000px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '1040px' }}>
           <thead>
             <tr style={{ background: '#F8FAFC', borderBottom: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              <th style={{ padding: '16px 24px', fontWeight: '600', width: '60px' }}>S.NO</th>
-              <th onClick={() => requestSort('businessName')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', width: '100px'  }}>
+              <th style={{ padding: '16px 16px', fontWeight: '600', width: '56px' }}>S.NO</th>
+              <th onClick={() => requestSort('businessName')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Business Name</span> {renderSortIcon('businessName')}</div>
               </th>
-              <th onClick={() => requestSort('type')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <th onClick={() => requestSort('type')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Business Archetype</span> {renderSortIcon('type')}</div>
               </th>
-              <th onClick={() => requestSort('contactName')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <th onClick={() => requestSort('contactName')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Primary Contact</span> {renderSortIcon('contactName')}</div>
               </th>
-              <th onClick={() => requestSort('locations')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <th onClick={() => requestSort('locations')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Locations</span> {renderSortIcon('locations')}</div>
               </th>
-              <th onClick={() => requestSort('staff')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <th onClick={() => requestSort('staff')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Staffing Size</span> {renderSortIcon('staff')}</div>
               </th>
-              <th onClick={() => requestSort('status')} style={{ padding: '16px 24px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+              <th onClick={() => requestSort('createdAt')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Created At</span> {renderSortIcon('createdAt')}</div>
+              </th>
+              <th onClick={() => requestSort('status')} style={{ padding: '16px 16px', fontWeight: '600', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span>Status</span> {renderSortIcon('status')}</div>
               </th>
-              <th style={{ padding: '16px 24px', fontWeight: '600', textAlign: 'right', whiteSpace: 'nowrap' }}>Actions</th>
+              <th style={{ padding: '16px 16px', fontWeight: '600', textAlign: 'right', whiteSpace: 'nowrap' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {paginatedCustomers.length === 0 ? (
               <tr>
-                <td colSpan="8" style={{ textAlign: 'center', padding: '48px 20px', color: '#94A3B8' }}>
+                <td colSpan="9" style={{ textAlign: 'center', padding: '48px 20px', color: '#94A3B8' }}>
                   <Users size={40} style={{ opacity: 0.3, marginBottom: '10px', display: 'inline-block' }} />
                   <h4 style={{ margin: '0 0 6px 0', color: '#334155', fontSize: '16px', fontWeight: '700' }}>No Customers Found</h4>
                   <p style={{ margin: 0, fontSize: '13.5px' }}>No registered business clients match your current search or filter criteria.</p>
@@ -576,8 +584,8 @@ const CustomerDirectory = () => {
             ) : (
               paginatedCustomers.map((customer, idx) => (
                 <tr key={customer.id} style={{ borderBottom: '1px solid var(--border-color)', transition: 'background 0.2s' }}>
-                  <td style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontWeight: '500' }}>{startIndex + idx + 1}</td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '16px 16px', color: 'var(--text-secondary)', fontWeight: '500' }}>{startIndex + idx + 1}</td>
+                  <td style={{ padding: '16px 16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <div 
                         onClick={() => navigate(`/admin/customers/${customer._id}`)}
@@ -605,7 +613,7 @@ const CustomerDirectory = () => {
                       </div>
                     </div>
                   </td>
-                  <td style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '16px 16px', whiteSpace: 'nowrap' }}>
                     <span 
                       className="badge" 
                       style={{ 
@@ -624,11 +632,11 @@ const CustomerDirectory = () => {
                       {customer.typeLabel}
                     </span>
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '16px 16px' }}>
                     <div style={{ fontWeight: '500', color: 'var(--text-title)', fontSize: '14px' }}>{customer.contactName}</div>
                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{customer.contactEmail}</div>
                   </td>
-                  <td style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '16px 16px', whiteSpace: 'nowrap' }}>
                     <span 
                       className="badge" 
                       style={{ 
@@ -650,17 +658,31 @@ const CustomerDirectory = () => {
                       <span>{customer.locations}</span>
                     </span>
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '16px 16px' }}>
                     <div style={{ fontWeight: '500', color: 'var(--text-title)', fontSize: '14px' }}>{customer.staff}</div>
                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{customer.staffDesc}</div>
                   </td>
-                  <td style={{ padding: '16px 24px' }}>
+                  <td style={{ padding: '16px 16px', whiteSpace: 'nowrap' }}>
+                    {customer.createdAt ? (
+                      <div>
+                        <div style={{ fontWeight: '500', color: 'var(--text-title)', fontSize: '13.5px' }}>
+                          {new Date(customer.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                          {new Date(customer.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>N/A</span>
+                    )}
+                  </td>
+                  <td style={{ padding: '16px 16px' }}>
                     <span className="badge" style={{ background: customer.status === 'Active' ? 'var(--badge-active-bg)' : 'var(--badge-pending-bg)', color: customer.status === 'Active' ? 'var(--badge-active-text)' : 'var(--badge-pending-text)' }}>
                       <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }}></div>
                       {customer.status}
                     </span>
                   </td>
-                  <td style={{ padding: '16px 24px', textAlign: 'right' }}>
+                  <td style={{ padding: '16px 16px', textAlign: 'right' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
                       {/* <button 
                         type="button" 

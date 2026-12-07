@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { exportToCSV } from '../utils/exportToCSV';
 import { 
   ShieldCheck, CheckCircle2, XCircle, RotateCcw, Eye, Search, 
   Copy, Check, Filter, ExternalLink, Download, AlertCircle, 
-  Clock, RefreshCw, X, Building2, User, CreditCard, FileText, ArrowRight
+  Clock, RefreshCw, X, Building2, User, CreditCard, FileText, ArrowRight, Upload, MoreVertical
 } from 'lucide-react';
 
 const PaymentApprovals = () => {
   const [approvals, setApprovals] = useState([]);
-  const [counts, setCounts] = useState({ all: 0, pending: 0, approved: 0, rejected: 0 });
+  const [counts, setCounts] = useState({ all: 0, pending: 0, reuploadRequested: 0, approved: 0, rejected: 0 });
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -19,9 +21,25 @@ const PaymentApprovals = () => {
   const [previewModal, setPreviewModal] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [reuploadModal, setReuploadModal] = useState(null);
+  const [reuploadReason, setReuploadReason] = useState('');
   const [undoModal, setUndoModal] = useState(null);
+  const [openActionMenu, setOpenActionMenu] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [copiedUtr, setCopiedUtr] = useState(null);
+
+  useEffect(() => {
+    if (!openActionMenu) return;
+    const closeMenu = () => setOpenActionMenu(null);
+    window.addEventListener('mousedown', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('resize', closeMenu);
+    return () => {
+      window.removeEventListener('mousedown', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('resize', closeMenu);
+    };
+  }, [openActionMenu]);
 
   const fetchApprovals = async () => {
     try {
@@ -127,7 +145,37 @@ const PaymentApprovals = () => {
     }
   };
 
-  // 3. Undo Payment Decision Action
+  // 3. Request Proof Reupload Action
+  const confirmReupload = async () => {
+    if (!reuploadModal) return;
+    try {
+      setActionLoading(true);
+      const token = localStorage.getItem('adminToken');
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/payment-approvals/${reuploadModal._id}/request-reupload`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ reason: reuploadReason })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showAlert('success', `Reupload requested for "${reuploadModal.businessName}". User can upload new proof from their dashboard.`);
+        setReuploadModal(null);
+        setReuploadReason('');
+        fetchApprovals();
+      } else {
+        showAlert('error', data.message || 'Failed to request reupload');
+      }
+    } catch (err) {
+      showAlert('error', err.message || 'Server error requesting reupload');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // 4. Undo Payment Decision Action
   const confirmUndo = async () => {
     if (!undoModal) return;
     try {
@@ -163,6 +211,28 @@ const PaymentApprovals = () => {
 
   const isPdf = (url) => {
     return url?.toLowerCase().endsWith('.pdf');
+  };
+
+  const handleExport = () => {
+    const exportRows = approvals.map((item, idx) => ({
+      SNo: idx + 1,
+      BusinessName: item.businessName || '',
+      BusinessType: `Type ${item.businessType || 1}`,
+      PAN: item.panNumber || '',
+      OwnerName: item.ownerName || '',
+      Email: item.email || '',
+      Phone: item.phone || '',
+      Plan: item.planName || '',
+      BillingCycle: item.billingCycle || 'Monthly',
+      Amount: item.amount || 0,
+      PaymentMethod: item.paymentMethod || 'UPI (Admin QR)',
+      UTR: item.utrNumber || '',
+      Status: item.status || '',
+      ReasonOrNote: item.reuploadReason || item.rejectionReason || '',
+      ReviewedBy: item.reviewedBy || '',
+      SubmittedAt: item.createdAt ? new Date(item.createdAt).toLocaleString('en-IN') : ''
+    }));
+    exportToCSV(exportRows, 'PaymentApprovals');
   };
 
   return (
@@ -223,12 +293,27 @@ const PaymentApprovals = () => {
         </div>
       )}
 
-      {/* KPI Summary Cards */}
+      {/* KPI Summary Cards (Clickable Filters) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         
         {/* Total Requests */}
-        <div style={{ background: 'var(--card-bg, white)', borderRadius: '14px', padding: '18px 20px', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          onClick={() => setStatusFilter('All')}
+          title="Click to view all payment submissions"
+          style={{
+            background: 'var(--card-bg, white)',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            border: statusFilter === 'All' ? '2px solid #2563EB' : '1px solid var(--border-color)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            boxShadow: statusFilter === 'All' ? '0 4px 12px rgba(37,99,235,0.12)' : '0 2px 4px rgba(0,0,0,0.02)'
+          }}
+        >
+          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#EFF6FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <CreditCard size={22} />
           </div>
           <div>
@@ -238,8 +323,23 @@ const PaymentApprovals = () => {
         </div>
 
         {/* Pending Verification */}
-        <div style={{ background: 'var(--card-bg, white)', borderRadius: '14px', padding: '18px 20px', border: counts.pending > 0 ? '1.5px solid #F59E0B' : '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: counts.pending > 0 ? '0 4px 14px rgba(245,158,11,0.1)' : 'none' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
+          title="Click to filter by Pending Approvals"
+          style={{
+            background: 'var(--card-bg, white)',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            border: statusFilter === 'Pending' ? '2px solid #F59E0B' : '1px solid var(--border-color)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            boxShadow: statusFilter === 'Pending' ? '0 4px 14px rgba(245,158,11,0.14)' : '0 2px 4px rgba(0,0,0,0.02)'
+          }}
+        >
+          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Clock size={22} />
           </div>
           <div>
@@ -248,9 +348,50 @@ const PaymentApprovals = () => {
           </div>
         </div>
 
+        {/* Reupload Requested */}
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Reupload Requested' ? 'All' : 'Reupload Requested')}
+          title="Click to filter by Reupload Requested"
+          style={{
+            background: 'var(--card-bg, white)',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            border: statusFilter === 'Reupload Requested' ? '2px solid #8B5CF6' : '1px solid var(--border-color)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            boxShadow: statusFilter === 'Reupload Requested' ? '0 4px 14px rgba(139,92,246,0.14)' : '0 2px 4px rgba(0,0,0,0.02)'
+          }}
+        >
+          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#F5F3FF', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Upload size={22} />
+          </div>
+          <div>
+            <div style={{ fontSize: '12px', color: '#7C3AED', fontWeight: '700', textTransform: 'uppercase' }}>Reupload Requested</div>
+            <div style={{ fontSize: '24px', fontWeight: '800', color: '#6D28D9' }}>{counts.reuploadRequested || 0}</div>
+          </div>
+        </div>
+
         {/* Approved */}
-        <div style={{ background: 'var(--card-bg, white)', borderRadius: '14px', padding: '18px 20px', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Approved' ? 'All' : 'Approved')}
+          title="Click to filter by Approved Workspaces"
+          style={{
+            background: 'var(--card-bg, white)',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            border: statusFilter === 'Approved' ? '2px solid #10B981' : '1px solid var(--border-color)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            boxShadow: statusFilter === 'Approved' ? '0 4px 14px rgba(16,185,129,0.14)' : '0 2px 4px rgba(0,0,0,0.02)'
+          }}
+        >
+          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <CheckCircle2 size={22} />
           </div>
           <div>
@@ -260,8 +401,23 @@ const PaymentApprovals = () => {
         </div>
 
         {/* Rejected */}
-        <div style={{ background: 'var(--card-bg, white)', borderRadius: '14px', padding: '18px 20px', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Rejected' ? 'All' : 'Rejected')}
+          title="Click to filter by Rejected"
+          style={{
+            background: 'var(--card-bg, white)',
+            borderRadius: '14px',
+            padding: '18px 20px',
+            border: statusFilter === 'Rejected' ? '2px solid #EF4444' : '1px solid var(--border-color)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            boxShadow: statusFilter === 'Rejected' ? '0 4px 14px rgba(239,68,68,0.14)' : '0 2px 4px rgba(0,0,0,0.02)'
+          }}
+        >
+          <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <XCircle size={22} />
           </div>
           <div>
@@ -272,55 +428,11 @@ const PaymentApprovals = () => {
 
       </div>
 
-      {/* Filter Tabs & Search Bar */}
-      <div style={{ background: 'var(--card-bg, white)', borderRadius: '14px', border: '1px solid var(--border-color)', padding: '16px 20px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+      {/* Search Bar (Left) & Export Button (Right) */}
+      <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         
-        {/* Status Tabs */}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {[
-            { id: 'All', label: 'All Requests', count: counts.all },
-            { id: 'Pending', label: 'Pending Verification', count: counts.pending, color: '#D97706' },
-            { id: 'Approved', label: 'Approved', count: counts.approved, color: '#059669' },
-            { id: 'Rejected', label: 'Rejected', count: counts.rejected, color: '#DC2626' }
-          ].map(tab => {
-            const isActive = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setStatusFilter(tab.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 14px',
-                  borderRadius: '10px',
-                  border: isActive ? '1.5px solid var(--primary-blue)' : '1px solid var(--border-color)',
-                  background: isActive ? '#EFF6FF' : 'transparent',
-                  color: isActive ? 'var(--primary-blue)' : 'var(--text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: isActive ? '700' : '500',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <span>{tab.label}</span>
-                <span style={{
-                  fontSize: '11px',
-                  padding: '2px 7px',
-                  borderRadius: '12px',
-                  background: isActive ? 'var(--primary-blue)' : '#F1F5F9',
-                  color: isActive ? 'white' : 'var(--text-muted)',
-                  fontWeight: '700'
-                }}>
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* Search Field */}
-        <div style={{ position: 'relative', width: '320px', maxWidth: '100%' }}>
+        <div style={{ position: 'relative', width: '340px', maxWidth: '100%' }}>
           <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
           <input
             type="text"
@@ -329,12 +441,12 @@ const PaymentApprovals = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
               width: '100%',
-              padding: '9px 12px 9px 36px',
-              borderRadius: '8px',
+              padding: '10px 36px 10px 36px',
+              borderRadius: '10px',
               border: '1px solid var(--border-color)',
-              fontSize: '13px',
+              fontSize: '13.5px',
               outline: 'none',
-              background: 'var(--bg-color, white)',
+              background: 'white',
               color: 'var(--text-title)',
               boxSizing: 'border-box'
             }}
@@ -348,6 +460,27 @@ const PaymentApprovals = () => {
             </button>
           )}
         </div>
+
+        {/* Export Button */}
+        <button
+          type="button"
+          onClick={handleExport}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 16px',
+            background: 'white',
+            border: '1px solid #E2E8F0',
+            borderRadius: '10px',
+            color: '#475569',
+            fontWeight: '600',
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+        >
+          <Download size={16} /> Export
+        </button>
       </div>
 
       {/* Approvals Table */}
@@ -381,13 +514,14 @@ const PaymentApprovals = () => {
                   <th style={{ padding: '14px 16px' }}>UTR / Reference</th>
                   <th style={{ padding: '14px 16px', textAlign: 'center' }}>Proof Document</th>
                   <th style={{ padding: '14px 16px' }}>Status</th>
-                  <th style={{ padding: '14px 20px', textAlign: 'right' }}>Actions</th>
+                  <th style={{ padding: '14px 16px', textAlign: 'center', width: '76px' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {approvals.map((item, idx) => {
                   const proofSrc = getFullProofUrl(item.proofUrl);
                   const isPending = item.status === 'Pending';
+                  const isReuploadRequested = item.status === 'Reupload Requested';
                   const isApproved = item.status === 'Approved';
                   const isRejected = item.status === 'Rejected';
 
@@ -501,6 +635,18 @@ const PaymentApprovals = () => {
                             <Clock size={13} /> Pending Review
                           </span>
                         )}
+                        {isReuploadRequested && (
+                          <div>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '14px', background: '#F5F3FF', color: '#6D28D9', fontSize: '12px', fontWeight: '700' }}>
+                              <Upload size={13} /> Reupload Requested
+                            </span>
+                            {item.reuploadReason && (
+                              <div style={{ fontSize: '11px', color: '#7C3AED', marginTop: '3px', maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.reuploadReason}>
+                                {item.reuploadReason}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {isApproved && (
                           <div>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '14px', background: '#ECFDF5', color: '#047857', fontSize: '12px', fontWeight: '700' }}>
@@ -527,135 +673,44 @@ const PaymentApprovals = () => {
                         )}
                       </td>
 
-                      {/* 7. Action Controls */}
-                      <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                          
-                          {/* When PENDING: Show Approve & Reject */}
-                          {isPending && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleApprove(item)}
-                                disabled={actionLoading}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '7px 12px',
-                                  borderRadius: '8px',
-                                  border: 'none',
-                                  background: '#10B981',
-                                  color: 'white',
-                                  fontSize: '12px',
-                                  fontWeight: '700',
-                                  cursor: 'pointer',
-                                  boxShadow: '0 2px 6px rgba(16,185,129,0.2)'
-                                }}
-                              >
-                                <CheckCircle2 size={14} /> Approve
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRejectModal(item);
-                                  setRejectReason('');
-                                }}
-                                disabled={actionLoading}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '7px 12px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #FECACA',
-                                  background: '#FEF2F2',
-                                  color: '#DC2626',
-                                  fontSize: '12px',
-                                  fontWeight: '700',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                <XCircle size={14} /> Reject
-                              </button>
-                            </>
-                          )}
-
-                          {/* When APPROVED: Show Undo Approval button */}
-                          {isApproved && (
-                            <button
-                              type="button"
-                              onClick={() => setUndoModal(item)}
-                              disabled={actionLoading}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '7px 12px',
-                                borderRadius: '8px',
-                                border: '1px solid #FCD34D',
-                                background: '#FFFBEB',
-                                color: '#B45309',
-                                fontSize: '12px',
-                                fontWeight: '700',
-                                cursor: 'pointer'
-                              }}
-                              title="Revert decision back to Pending (Locks workspace access)"
-                            >
-                              <RotateCcw size={14} /> Undo Approval
-                            </button>
-                          )}
-
-                          {/* When REJECTED: Show Undo Rejection and Approve */}
-                          {isRejected && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setUndoModal(item)}
-                                disabled={actionLoading}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '7px 12px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #BFDBFE',
-                                  background: '#EFF6FF',
-                                  color: '#2563EB',
-                                  fontSize: '12px',
-                                  fontWeight: '700',
-                                  cursor: 'pointer'
-                                }}
-                                title="Revert decision back to Pending"
-                              >
-                                <RotateCcw size={14} /> Undo Rejection
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleApprove(item)}
-                                disabled={actionLoading}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '7px 12px',
-                                  borderRadius: '8px',
-                                  border: 'none',
-                                  background: '#10B981',
-                                  color: 'white',
-                                  fontSize: '12px',
-                                  fontWeight: '700',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                <CheckCircle2 size={14} /> Approve
-                              </button>
-                            </>
-                          )}
-
-                        </div>
+                      {/* 7. Action Controls (Three Vertical Dots Menu) */}
+                      <td style={{ padding: '16px 16px', textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (openActionMenu?.item?._id === item._id) {
+                              setOpenActionMenu(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const openUp = window.innerHeight - rect.bottom < 210;
+                            setOpenActionMenu({
+                              item,
+                              top: openUp ? rect.top - 6 : rect.bottom + 6,
+                              right: Math.max(12, window.innerWidth - rect.right),
+                              openUp
+                            });
+                          }}
+                          disabled={actionLoading}
+                          title="Actions"
+                          style={{
+                            width: '34px',
+                            height: '34px',
+                            borderRadius: '9px',
+                            border: openActionMenu?.item?._id === item._id ? '1.5px solid var(--primary-blue)' : '1px solid #E2E8F0',
+                            background: openActionMenu?.item?._id === item._id ? '#EFF6FF' : 'white',
+                            color: openActionMenu?.item?._id === item._id ? 'var(--primary-blue)' : '#475569',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <MoreVertical size={17} />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -667,30 +722,183 @@ const PaymentApprovals = () => {
       </div>
 
       {/* ========================================================================= */}
+      {/* FLOATING ROW ACTION MENU (THREE VERTICAL DOTS)                            */}
+      {/* ========================================================================= */}
+      {openActionMenu && createPortal(
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            top: openActionMenu.top,
+            right: openActionMenu.right,
+            transform: openActionMenu.openUp ? 'translateY(-100%)' : 'none',
+            background: 'white',
+            borderRadius: '12px',
+            border: '1px solid #E2E8F0',
+            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.14)',
+            minWidth: '185px',
+            padding: '6px',
+            zIndex: 99990,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px'
+          }}
+        >
+          {openActionMenu.item.status !== 'Approved' && (
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={() => {
+                const targetItem = openActionMenu.item;
+                setOpenActionMenu(null);
+                handleApprove(targetItem);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: '100%',
+                padding: '9px 12px',
+                border: 'none',
+                borderRadius: '8px',
+                background: 'transparent',
+                color: '#059669',
+                fontSize: '13px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              onMouseOver={(e) => e.currentTarget.style.background = '#ECFDF5'}
+              onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <CheckCircle2 size={15} /> Approve
+            </button>
+          )}
+
+          {(openActionMenu.item.status === 'Pending' || openActionMenu.item.status === 'Reupload Requested') && (
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={() => {
+                const targetItem = openActionMenu.item;
+                setOpenActionMenu(null);
+                setReuploadModal(targetItem);
+                setReuploadReason(targetItem.reuploadReason || '');
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: '100%',
+                padding: '9px 12px',
+                border: 'none',
+                borderRadius: '8px',
+                background: 'transparent',
+                color: '#6D28D9',
+                fontSize: '13px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              onMouseOver={(e) => e.currentTarget.style.background = '#F5F3FF'}
+              onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <Upload size={15} /> Reupload
+            </button>
+          )}
+
+          {openActionMenu.item.status !== 'Rejected' && (
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={() => {
+                const targetItem = openActionMenu.item;
+                setOpenActionMenu(null);
+                setRejectModal(targetItem);
+                setRejectReason('');
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: '100%',
+                padding: '9px 12px',
+                border: 'none',
+                borderRadius: '8px',
+                background: 'transparent',
+                color: '#DC2626',
+                fontSize: '13px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              onMouseOver={(e) => e.currentTarget.style.background = '#FEF2F2'}
+              onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <XCircle size={15} /> Reject
+            </button>
+          )}
+
+          {openActionMenu.item.status !== 'Pending' && (
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={() => {
+                const targetItem = openActionMenu.item;
+                setOpenActionMenu(null);
+                setUndoModal(targetItem);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: '100%',
+                padding: '9px 12px',
+                border: 'none',
+                borderRadius: '8px',
+                background: 'transparent',
+                color: '#B45309',
+                fontSize: '13px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              onMouseOver={(e) => e.currentTarget.style.background = '#FFFBEB'}
+              onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <RotateCcw size={15} /> Undo
+            </button>
+          )}
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
       {/* MODAL 1: RECEIPT LIGHTBOX MODAL                                           */}
       {/* ========================================================================= */}
-      {previewModal && (
+      {previewModal && createPortal(
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(15, 23, 42, 0.75)',
-          backdropFilter: 'blur(5px)',
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 100,
+          zIndex: 99999,
           padding: '20px'
         }}>
           <div style={{
             background: 'white',
             borderRadius: '16px',
+            border: '1px solid #E2E8F0',
             maxWidth: '680px',
             width: '100%',
             maxHeight: '90vh',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)'
           }}>
             {/* Modal Header */}
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -758,8 +966,19 @@ const PaymentApprovals = () => {
               </a>
 
               <div style={{ display: 'flex', gap: '8px' }}>
-                {previewModal.status === 'Pending' && (
+                {(previewModal.status === 'Pending' || previewModal.status === 'Reupload Requested') && (
                   <>
+                    <button
+                      onClick={() => {
+                        const item = previewModal;
+                        setPreviewModal(null);
+                        setReuploadModal(item);
+                        setReuploadReason(item.reuploadReason || '');
+                      }}
+                      style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #DDD6FE', background: '#F5F3FF', color: '#6D28D9', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      Request Reupload
+                    </button>
                     <button
                       onClick={() => {
                         const item = previewModal;
@@ -792,31 +1011,35 @@ const PaymentApprovals = () => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
       {/* MODAL 2: REJECT REASON MODAL                                              */}
       {/* ========================================================================= */}
-      {rejectModal && (
+      {rejectModal && createPortal(
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(15, 23, 42, 0.7)',
-          backdropFilter: 'blur(4px)',
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 100,
+          zIndex: 99999,
           padding: '20px'
         }}>
           <div style={{
             background: 'white',
             borderRadius: '16px',
+            border: '1px solid #E2E8F0',
             maxWidth: '480px',
             width: '100%',
+            maxHeight: '90vh',
+            overflowY: 'auto',
             padding: '24px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#DC2626', marginBottom: '12px' }}>
               <XCircle size={24} />
@@ -921,31 +1144,35 @@ const PaymentApprovals = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ========================================================================= */}
       {/* MODAL 3: UNDO DECISION CONFIRMATION MODAL                                  */}
       {/* ========================================================================= */}
-      {undoModal && (
+      {undoModal && createPortal(
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(15, 23, 42, 0.7)',
-          backdropFilter: 'blur(4px)',
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 100,
+          zIndex: 99999,
           padding: '20px'
         }}>
           <div style={{
             background: 'white',
             borderRadius: '16px',
+            border: '1px solid #E2E8F0',
             maxWidth: '460px',
             width: '100%',
+            maxHeight: '90vh',
+            overflowY: 'auto',
             padding: '24px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#D97706', marginBottom: '12px' }}>
               <RotateCcw size={24} />
@@ -958,7 +1185,7 @@ const PaymentApprovals = () => {
               Are you sure you want to revert the payment status for <strong>{undoModal.businessName}</strong> back to <strong>Pending Verification</strong>?
               {undoModal.status === 'Approved' && (
                 <span style={{ display: 'block', marginTop: '8px', color: '#B45309', fontWeight: '600' }}>
-                  ⚠️ Notice: This will lock the tenant workspace access again until approved.
+                  ⚠️ Notice: This moves the payment back to Pending Verification (user login remains accessible unless rejected).
                 </span>
               )}
             </p>
@@ -999,7 +1226,140 @@ const PaymentApprovals = () => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 4: REQUEST REUPLOAD MODAL                                           */}
+      {/* ========================================================================= */}
+      {reuploadModal && createPortal(
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '20px'
+        }}>
+          <div style={{
+            background: 'white',
+            borderRadius: '16px',
+            border: '1px solid #E2E8F0',
+            maxWidth: '480px',
+            width: '100%',
+            maxHeight: '90vh',
+            overflowY: 'auto',
+            padding: '24px',
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#7C3AED', marginBottom: '12px' }}>
+              <Upload size={24} />
+              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0F172A' }}>
+                Request Payment Proof Reupload
+              </h3>
+            </div>
+
+            <p style={{ fontSize: '13px', color: '#64748B', lineHeight: '1.5', margin: '0 0 16px 0' }}>
+              Ask <strong>{reuploadModal.businessName}</strong> (UTR: {reuploadModal.utrNumber}) to upload a clearer payment proof. Their login access remains active so they can reupload from their dashboard.
+            </p>
+
+            {/* Quick Reupload Presets */}
+            <div style={{ marginBottom: '12px' }}>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+                Quick Reasons:
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {[
+                  'Payment screenshot is blurry / unreadable',
+                  'UTR / Transaction ID not clearly visible',
+                  'Screenshot is cropped — please upload full receipt',
+                  'Uploaded wrong receipt or mismatched details'
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setReuploadReason(preset)}
+                    style={{
+                      fontSize: '11px',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #E2E8F0',
+                      background: reuploadReason === preset ? '#F5F3FF' : '#F8FAFC',
+                      color: reuploadReason === preset ? '#6D28D9' : '#475569',
+                      cursor: 'pointer',
+                      fontWeight: reuploadReason === preset ? '700' : '500'
+                    }}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Note Textarea */}
+            <div style={{ marginBottom: '20px' }}>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+                Instruction for Tenant (Shown on User Dashboard):
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Explain what is unclear so the user can upload a better screenshot or PDF..."
+                value={reuploadReason}
+                onChange={(e) => setReuploadReason(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  fontSize: '13px',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setReuploadModal(null)}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  background: '#F1F5F9',
+                  color: '#475569',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmReupload}
+                disabled={actionLoading}
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#7C3AED',
+                  color: 'white',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: actionLoading ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {actionLoading ? 'Sending...' : 'Request Reupload'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
     </div>

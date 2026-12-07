@@ -38,16 +38,17 @@ const verifyAdmin = async (req, res, next) => {
 // @access  Admin
 router.get('/counts', verifyAdmin, async (req, res) => {
   try {
-    const [all, pending, approved, rejected] = await Promise.all([
+    const [all, pending, reuploadRequested, approved, rejected] = await Promise.all([
       PaymentApproval.countDocuments(),
       PaymentApproval.countDocuments({ status: 'Pending' }),
+      PaymentApproval.countDocuments({ status: 'Reupload Requested' }),
       PaymentApproval.countDocuments({ status: 'Approved' }),
       PaymentApproval.countDocuments({ status: 'Rejected' })
     ]);
 
     res.json({
       success: true,
-      counts: { all, pending, approved, rejected }
+      counts: { all, pending, reuploadRequested, approved, rejected }
     });
   } catch (err) {
     console.error('Error fetching approval counts:', err);
@@ -82,10 +83,11 @@ router.get('/', verifyAdmin, async (req, res) => {
       ];
     }
 
-    const [approvals, all, pending, approved, rejected] = await Promise.all([
+    const [approvals, all, pending, reuploadRequested, approved, rejected] = await Promise.all([
       PaymentApproval.find(filter).sort({ createdAt: -1 }),
       PaymentApproval.countDocuments(),
       PaymentApproval.countDocuments({ status: 'Pending' }),
+      PaymentApproval.countDocuments({ status: 'Reupload Requested' }),
       PaymentApproval.countDocuments({ status: 'Approved' }),
       PaymentApproval.countDocuments({ status: 'Rejected' })
     ]);
@@ -96,6 +98,7 @@ router.get('/', verifyAdmin, async (req, res) => {
       counts: {
         all,
         pending,
+        reuploadRequested,
         approved,
         rejected
       }
@@ -123,6 +126,7 @@ router.post('/:id/approve', verifyAdmin, async (req, res) => {
     approval.reviewedBy = adminName;
     approval.reviewedAt = new Date();
     approval.rejectionReason = '';
+    approval.reuploadReason = '';
 
     approval.history.push({
       action: 'Approved',
@@ -164,6 +168,7 @@ router.post('/:id/approve', verifyAdmin, async (req, res) => {
         user.paymentProof.reviewedBy = adminName;
         user.paymentProof.reviewedAt = now;
         user.paymentProof.rejectionReason = '';
+        user.paymentProof.reuploadReason = '';
 
         await user.save();
       }
@@ -197,6 +202,7 @@ router.post('/:id/reject', verifyAdmin, async (req, res) => {
 
     approval.status = 'Rejected';
     approval.rejectionReason = rejectReason;
+    approval.reuploadReason = '';
     approval.reviewedBy = adminName;
     approval.reviewedAt = new Date();
 
@@ -223,6 +229,7 @@ router.post('/:id/reject', verifyAdmin, async (req, res) => {
         if (!user.paymentProof) user.paymentProof = {};
         user.paymentProof.status = 'Rejected';
         user.paymentProof.rejectionReason = rejectReason;
+        user.paymentProof.reuploadReason = '';
         user.paymentProof.reviewedBy = adminName;
         user.paymentProof.reviewedAt = new Date();
 
@@ -237,6 +244,70 @@ router.post('/:id/reject', verifyAdmin, async (req, res) => {
     });
   } catch (err) {
     console.error('Error rejecting payment:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/admin/payment-approvals/:id/request-reupload
+// @desc    Request user to reupload clearer payment proof without blocking login
+// @access  Admin
+router.post('/:id/request-reupload', verifyAdmin, async (req, res) => {
+  try {
+    const { reason } = req.body;
+    const approval = await PaymentApproval.findById(req.params.id);
+    if (!approval) {
+      return res.status(404).json({ success: false, message: 'Approval request not found' });
+    }
+
+    const previousStatus = approval.status;
+    const adminName = req.admin?.name || 'Admin User';
+    const reuploadNote = (reason || '').trim() || 'Payment proof image is unclear or details are not visible properly. Please reupload a clearer screenshot or receipt.';
+
+    approval.status = 'Reupload Requested';
+    approval.reuploadReason = reuploadNote;
+    approval.rejectionReason = '';
+    approval.reviewedBy = adminName;
+    approval.reviewedAt = new Date();
+
+    approval.history.push({
+      action: 'Reupload Requested',
+      previousStatus,
+      newStatus: 'Reupload Requested',
+      actor: adminName,
+      note: `Reupload requested: ${reuploadNote}`,
+      timestamp: new Date()
+    });
+
+    await approval.save();
+
+    // Update corresponding User record without blocking login
+    if (approval.tenantId) {
+      const user = await User.findById(approval.tenantId);
+      if (user) {
+        user.subscriptionStatus = 'Reupload Requested';
+
+        if (!user.subscription) user.subscription = {};
+        user.subscription.paymentStatus = 'Reupload Requested';
+
+        if (!user.paymentProof) user.paymentProof = {};
+        user.paymentProof.approvalId = approval._id;
+        user.paymentProof.status = 'Reupload Requested';
+        user.paymentProof.reuploadReason = reuploadNote;
+        user.paymentProof.rejectionReason = '';
+        user.paymentProof.reviewedBy = adminName;
+        user.paymentProof.reviewedAt = new Date();
+
+        await user.save();
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Reupload requested for "${approval.businessName}". The user can now reupload proof from their dashboard.`,
+      approval
+    });
+  } catch (err) {
+    console.error('Error requesting proof reupload:', err);
     res.status(500).json({ success: false, message: err.message });
   }
 });
@@ -256,6 +327,7 @@ router.post('/:id/undo', verifyAdmin, async (req, res) => {
 
     approval.status = 'Pending';
     approval.rejectionReason = '';
+    approval.reuploadReason = '';
     approval.reviewedBy = adminName;
     approval.reviewedAt = new Date();
 
@@ -282,6 +354,7 @@ router.post('/:id/undo', verifyAdmin, async (req, res) => {
         if (!user.paymentProof) user.paymentProof = {};
         user.paymentProof.status = 'Pending';
         user.paymentProof.rejectionReason = '';
+        user.paymentProof.reuploadReason = '';
         user.paymentProof.reviewedBy = adminName;
         user.paymentProof.reviewedAt = new Date();
 

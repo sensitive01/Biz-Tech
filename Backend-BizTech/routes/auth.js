@@ -342,24 +342,7 @@ router.post('/login', async (req, res) => {
         return res.status(400).json({ message: 'Invalid Credentials' });
       }
 
-      // Check Subscription Approval Status
-      if (user.subscriptionStatus === 'Pending Approval') {
-        return res.status(403).json({
-          message: 'Your payment verification is pending admin approval. You will get access once verified by the platform admin.',
-          isPendingApproval: true,
-          subscriptionStatus: 'Pending Approval',
-          approvalDetails: {
-            businessName: user.businessName || '',
-            planName: user.subscription?.planName || 'Selected Plan',
-            amount: user.subscription?.amount || 0,
-            billingCycle: user.subscription?.billingCycle || 'Monthly',
-            utrNumber: user.paymentProof?.utrNumber || user.subscription?.transactionId || '',
-            submittedAt: user.paymentProof?.submittedAt || user.updatedAt,
-            proofUrl: user.paymentProof?.proofUrl || ''
-          }
-        });
-      }
-
+      // Check Subscription Approval Status (Only Rejected blocks login; Pending Approval & Reupload Requested stay allowed)
       if (user.subscriptionStatus === 'Rejected') {
         return res.status(403).json({
           message: user.paymentProof?.rejectionReason 
@@ -444,6 +427,7 @@ router.post('/login', async (req, res) => {
               isOnboardingCompleted: isCompleted,
               subscriptionStatus: user.subscriptionStatus,
               subscription: user.subscription,
+              paymentProof: user.paymentProof,
               offeringType: user.offeringType,
               businessOfferingType: user.businessOfferingType || user.offeringType,
               category: user.category,
@@ -484,12 +468,6 @@ router.post('/login', async (req, res) => {
           return res.status(400).json({ message: 'Invalid Credentials' });
         }
 
-        if (parentUserWithBiz.subscriptionStatus === 'Pending Approval') {
-          return res.status(403).json({
-            message: 'The workspace subscription payment is currently pending admin approval. Please contact the business owner.',
-            isPendingApproval: true
-          });
-        }
         if (parentUserWithBiz.subscriptionStatus === 'Rejected') {
           return res.status(403).json({
             message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.',
@@ -571,12 +549,6 @@ router.post('/login', async (req, res) => {
         parentUser = await User.findById(branch.tenantId);
       }
 
-      if (parentUser && parentUser.subscriptionStatus === 'Pending Approval') {
-        return res.status(403).json({
-          message: 'The workspace subscription payment is currently pending admin approval. Please contact the business owner.',
-          isPendingApproval: true
-        });
-      }
       if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
         return res.status(403).json({
           message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.',
@@ -658,12 +630,6 @@ router.post('/login', async (req, res) => {
         parentUser = await User.findById(employee.tenantId);
       }
 
-      if (parentUser && parentUser.subscriptionStatus === 'Pending Approval') {
-        return res.status(403).json({
-          message: 'The workspace subscription payment is currently pending admin approval. Please contact the business owner.',
-          isPendingApproval: true
-        });
-      }
       if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
         return res.status(403).json({
           message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.',
@@ -753,6 +719,13 @@ router.post('/login', async (req, res) => {
       let parentUser = null;
       if (investor.tenantId && investor.tenantId !== 'default_tenant') {
         parentUser = await User.findById(investor.tenantId);
+      }
+
+      if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
+        return res.status(403).json({
+          message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.',
+          isRejected: true
+        });
       }
 
       if (parentUser && Number(parentUser.businessType) < 3) {
@@ -1043,7 +1016,9 @@ router.post('/onboarding', async (req, res) => {
             proofUrl: proofUrl,
             originalFileName: originalFileName,
             status: 'Pending',
-            submittedAt: new Date()
+            submittedAt: new Date(),
+            rejectionReason: '',
+            reuploadReason: ''
           };
         }
       }
@@ -1111,9 +1086,7 @@ router.post('/onboarding', async (req, res) => {
       user.modules = Array.from(new Set([...(user.modules || []), 'documents', 'reminders', 'expenses', 'customers', 'sales']));
     }
     if (businesses && Array.isArray(businesses) && businesses.length > 0) user.businesses = businesses;
-    if (!isPendingApproval) {
-      user.isOnboardingCompleted = true;
-    }
+    user.isOnboardingCompleted = true;
     await user.save();
 
     // 2. Upsert Branches
@@ -1333,6 +1306,18 @@ router.get('/onboarding-data', async (req, res) => {
     let user = await User.findById(decoded.user.id).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
+    if (user.subscriptionStatus === 'Rejected') {
+      return res.status(403).json({
+        success: false,
+        isRejected: true,
+        subscriptionStatus: 'Rejected',
+        rejectionReason: user.paymentProof?.rejectionReason || '',
+        message: user.paymentProof?.rejectionReason
+          ? `Your payment verification was rejected: ${user.paymentProof.rejectionReason}. Please contact support or re-submit proof.`
+          : 'Your payment verification was rejected by admin. Please contact support.'
+      });
+    }
+
     if (!user.userId) {
       user.userId = user.get('uniqueId') || await generateUserId();
       await user.save();
@@ -1366,6 +1351,16 @@ router.get('/me', async (req, res) => {
       const parentUser = await User.findById(decoded.user.id).select('-password');
       if (!parentUser) return res.status(404).json({ message: 'Owner tenant not found' });
 
+      if (parentUser.subscriptionStatus === 'Rejected') {
+        return res.status(403).json({
+          success: false,
+          isRejected: true,
+          subscriptionStatus: 'Rejected',
+          rejectionReason: parentUser.paymentProof?.rejectionReason || '',
+          message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.'
+        });
+      }
+
       const business = parentUser.businesses.id(decoded.user.businessId) || 
                        parentUser.businesses.find(b => b.name === decoded.user.businessName);
       if (!business) return res.status(404).json({ message: 'Business not found' });
@@ -1394,6 +1389,16 @@ router.get('/me', async (req, res) => {
       const branch = await Branch.findById(decoded.user.branchId);
       const parentUser = await User.findById(decoded.user.id).select('-password');
       if (!branch) return res.status(404).json({ message: 'Branch not found' });
+
+      if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
+        return res.status(403).json({
+          success: false,
+          isRejected: true,
+          subscriptionStatus: 'Rejected',
+          rejectionReason: parentUser.paymentProof?.rejectionReason || '',
+          message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.'
+        });
+      }
 
       const matchedBiz = parentUser?.businesses?.find(b => b.name === branch.businessName);
       const bizOfferingType = matchedBiz?.offeringType || 'both';
@@ -1426,6 +1431,15 @@ router.get('/me', async (req, res) => {
       let parentUser = null;
       if (employee.tenantId && employee.tenantId !== 'default_tenant') {
         parentUser = await User.findById(employee.tenantId).select('-password');
+      }
+      if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
+        return res.status(403).json({
+          success: false,
+          isRejected: true,
+          subscriptionStatus: 'Rejected',
+          rejectionReason: parentUser.paymentProof?.rejectionReason || '',
+          message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.'
+        });
       }
       const matchedBiz = parentUser?.businesses?.find(b => b.name === employee.businessName);
       const bizOfferingType = matchedBiz?.offeringType || 'both';
@@ -1463,6 +1477,15 @@ router.get('/me', async (req, res) => {
       if (investor.tenantId && investor.tenantId !== 'default_tenant') {
         parentUser = await User.findById(investor.tenantId).select('-password');
       }
+      if (parentUser && parentUser.subscriptionStatus === 'Rejected') {
+        return res.status(403).json({
+          success: false,
+          isRejected: true,
+          subscriptionStatus: 'Rejected',
+          rejectionReason: parentUser.paymentProof?.rejectionReason || '',
+          message: 'The workspace subscription payment was rejected by the admin. Please contact the business owner.'
+        });
+      }
 
       return res.json({
         _id: investor._id,
@@ -1487,6 +1510,18 @@ router.get('/me', async (req, res) => {
 
     let user = await User.findById(decoded.user.id).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.subscriptionStatus === 'Rejected') {
+      return res.status(403).json({
+        success: false,
+        isRejected: true,
+        subscriptionStatus: 'Rejected',
+        rejectionReason: user.paymentProof?.rejectionReason || '',
+        message: user.paymentProof?.rejectionReason
+          ? `Your payment verification was rejected: ${user.paymentProof.rejectionReason}. Please contact support or re-submit proof.`
+          : 'Your payment verification was rejected by admin. Please contact support.'
+      });
+    }
 
     if (!user.userId) {
       user.userId = user.get('uniqueId') || await generateUserId();
@@ -1821,18 +1856,51 @@ router.post('/renew-plan', async (req, res) => {
         proofUrl: proofUrl,
         originalFileName: originalFileName,
         status: 'Pending',
-        submittedAt: now
+        submittedAt: now,
+        rejectionReason: '',
+        reuploadReason: ''
       };
       user.subscriptionRenewalDate = validUntil;
       user.subscriptionBillingCycle = resolvedCycle;
+      user.isOnboardingCompleted = true;
 
       await user.save();
+
+      const payload = {
+        user: {
+          id: user.id,
+          businessType: user.businessType,
+          role: 'owner'
+        }
+      };
+
+      const loginToken = jwt.sign(
+        payload,
+        process.env.JWT_SECRET || 'fallback_secret',
+        { expiresIn: '1d' }
+      );
 
       return res.json({
         success: true,
         isPendingApproval: true,
-        message: 'Renewal payment proof submitted successfully! Platform admin will verify and reactivate your workspace.',
-        approvalId: approvalRecord._id
+        message: 'Renewal payment proof submitted! Your workspace is open while admin verifies your payment.',
+        approvalId: approvalRecord._id,
+        token: loginToken,
+        user: {
+          id: user.id,
+          userId: user.userId,
+          fullName: user.fullName,
+          email: user.email,
+          role: 'owner',
+          businessType: user.businessType,
+          businessName: user.businessName,
+          isOnboardingCompleted: true,
+          subscriptionStatus: 'Pending Approval',
+          subscription: user.subscription,
+          paymentProof: user.paymentProof,
+          validUntil: validUntil,
+          modules: user.modules
+        }
       });
     } else {
       // 2. Razorpay Flow -> Instant Activation

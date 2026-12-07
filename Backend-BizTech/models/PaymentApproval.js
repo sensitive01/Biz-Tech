@@ -78,10 +78,15 @@ const PaymentApprovalSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Pending', 'Approved', 'Rejected'],
+    enum: ['Pending', 'Reupload Requested', 'Approved', 'Rejected'],
     default: 'Pending'
   },
   rejectionReason: {
+    type: String,
+    default: '',
+    trim: true
+  },
+  reuploadReason: {
     type: String,
     default: '',
     trim: true
@@ -97,7 +102,7 @@ const PaymentApprovalSchema = new mongoose.Schema({
   history: [{
     action: {
       type: String,
-      enum: ['Submitted', 'Approved', 'Rejected', 'Reverted'],
+      enum: ['Submitted', 'Approved', 'Rejected', 'Reverted', 'Reupload Requested', 'Proof Reuploaded'],
       default: 'Submitted'
     },
     previousStatus: {

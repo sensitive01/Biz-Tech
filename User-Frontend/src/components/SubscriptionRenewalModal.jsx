@@ -234,10 +234,16 @@ const SubscriptionRenewalModal = ({
         throw new Error(data.message || 'Renewal request failed');
       }
 
-      setSuccessInfo({
-        isPendingApproval: true,
-        message: data.message || 'Your renewal payment proof has been submitted! Platform admin will verify and reactivate your workspace.'
-      });
+      if (data.token) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        localStorage.setItem('tenantType', (data.user.businessType || 1).toString());
+        localStorage.setItem('modules', JSON.stringify(data.user.modules || []));
+      }
+
+      if (onSuccess) onSuccess(data);
+      onClose();
+      window.location.href = '/tenant/dashboard';
     } catch (err) {
       console.error(err);
       setError(err.message || 'Failed to submit payment. Please try again.');

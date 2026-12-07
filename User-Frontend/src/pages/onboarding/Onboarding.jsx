@@ -1155,7 +1155,6 @@ const Onboarding = () => {
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState(null);
   const [uploadingProof, setUploadingProof] = useState(false);
-  const [submittedApprovalData, setSubmittedApprovalData] = useState(null);
 
   const handleProofFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -1956,32 +1955,7 @@ const Onboarding = () => {
         throw new Error(data.message || 'Failed to complete onboarding');
       }
 
-      if (data.isPendingApproval) {
-        // Clear local session tokens so user cannot bypass without approval
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('modules');
-        localStorage.removeItem('tenantType');
-
-        setSubmittedApprovalData({
-          businessName: businessInfo.name || 'Your Business',
-          brandName: businessInfo.brandName || '',
-          ownerName: cleanOwner || 'Business Owner',
-          email: businessInfo.email,
-          phone: businessInfo.phone,
-          planTitle: activePlan?.title || selectedPlanId || 'Selected Plan',
-          billingCycle,
-          grandTotal,
-          utrNumber: txnIdOverride || utrNumber,
-          proofUrl: paymentProofPayload?.proofUrl || proofPreview,
-          fileName: paymentProofPayload?.originalFileName || proofFile?.name || 'Payment Receipt',
-          submittedAt: new Date()
-        });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-
-      // Update local session
+      // Update local session and log user directly into dashboard (same as Razorpay)
       if (data.user) {
         localStorage.setItem('user', JSON.stringify(data.user));
         localStorage.setItem('tenantType', String(data.user.businessType || 1));
@@ -2332,8 +2306,6 @@ const Onboarding = () => {
             </div>
           )}
 
-          {!submittedApprovalData ? (
-            <>
           {/* ========================================================================= */}
           {/* STEP 1: REGISTER BUSINESS                                                 */}
           {/* ========================================================================= */}
@@ -4298,123 +4270,6 @@ const Onboarding = () => {
               </button>
             </div>
           ) : null}
-          </>
-          ) : (
-            /* ========================================================================= */
-            /* PENDING ADMIN APPROVAL CONFIRMATION VIEW                                 */
-            /* ========================================================================= */
-            <div style={{ background: 'var(--card-bg, #FFFFFF)', borderRadius: '24px', border: '1px solid var(--border-color, #E2E8F0)', padding: '44px 32px', textAlign: 'center', boxShadow: '0 8px 30px rgba(0,0,0,0.05)', maxWidth: '640px', margin: '20px auto' }}>
-              <div style={{ width: '72px', height: '72px', borderRadius: '50%', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px auto', boxShadow: '0 0 0 8px #FFFBEB' }}>
-                <Clock size={36} />
-              </div>
-              
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#FEF3C7', color: '#B45309', padding: '5px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: '700', marginBottom: '14px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#F59E0B', display: 'inline-block' }}></span>
-                Verification Pending Admin Approval
-              </div>
-
-              <h2 style={{ fontSize: '26px', fontWeight: '800', color: 'var(--text-title, #0F172A)', margin: '0 0 10px 0' }}>
-                Payment Proof Submitted!
-              </h2>
-
-              <p style={{ fontSize: '14px', color: 'var(--text-secondary, #64748B)', lineHeight: '1.6', marginBottom: '26px', maxWidth: '520px', margin: '0 auto 26px auto' }}>
-                Thank you for completing registration for <strong>{submittedApprovalData.businessName}</strong>. Your UPI QR payment screenshot and UTR number have been sent to the platform administrator for verification.
-              </p>
-
-              {/* Details Summary Card */}
-              <div style={{ background: 'var(--bg-color, #F8FAFC)', border: '1px solid var(--border-color, #E2E8F0)', borderRadius: '16px', padding: '22px', textAlign: 'left', marginBottom: '24px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', fontSize: '13px' }}>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>Registered Business</span>
-                    <strong style={{ color: 'var(--text-title, #0F172A)', fontSize: '14px' }}>{submittedApprovalData.businessName}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>Business Owner</span>
-                    <strong style={{ color: 'var(--text-title, #0F172A)', fontSize: '14px' }}>{submittedApprovalData.ownerName}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>Selected Plan</span>
-                    <strong style={{ color: 'var(--text-title, #0F172A)' }}>{submittedApprovalData.planTitle} ({submittedApprovalData.billingCycle})</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>Total Paid</span>
-                    <strong style={{ color: '#2563EB', fontSize: '16px', fontWeight: '800' }}>₹{submittedApprovalData.grandTotal.toLocaleString()}</strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>UTR / Reference Number</span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#0F172A', background: '#E2E8F0', padding: '3px 8px', borderRadius: '6px', fontSize: '13px', display: 'inline-block', marginTop: '2px' }}>
-                      {submittedApprovalData.utrNumber}
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ color: '#64748B', display: 'block', fontSize: '11px', textTransform: 'uppercase', fontWeight: '700' }}>Receipt File</span>
-                    <span style={{ color: '#16A34A', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                      <CheckCircle2 size={14} /> {submittedApprovalData.fileName}
-                    </span>
-                  </div>
-                </div>
-
-                {submittedApprovalData.proofUrl && (
-                  <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '12px', color: '#64748B', fontWeight: '600' }}>Uploaded Receipt Preview:</span>
-                    <a 
-                      href={`${import.meta.env.VITE_API_URL}${submittedApprovalData.proofUrl}`} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      style={{ fontSize: '12px', color: '#2563EB', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px', textDecoration: 'none' }}
-                    >
-                      <Eye size={14} /> View Uploaded Proof Document
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              {/* Informative Guidance Banner */}
-              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '12px', padding: '16px', fontSize: '13px', color: '#1E40AF', marginBottom: '28px', textAlign: 'left', lineHeight: '1.5' }}>
-                <strong>What happens next?</strong> Once the platform administrator verifies your payment receipt and UTR number, your account status will transition to <em>Active</em>. You can then return to the login page and sign in with your email and password to begin setting up your products, branches, and staff.
-              </div>
-
-              {/* Bottom Actions */}
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => navigate('/login')}
-                  style={{
-                    background: '#2563EB',
-                    color: 'white',
-                    border: 'none',
-                    padding: '13px 32px',
-                    borderRadius: '10px',
-                    fontWeight: '700',
-                    fontSize: '14px',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(37,99,235,0.25)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                >
-                  Go to Login Page <ArrowRight size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/')}
-                  style={{
-                    background: 'var(--bg-color, #F1F5F9)',
-                    color: 'var(--text-title, #334155)',
-                    border: '1px solid var(--border-color, #CBD5E1)',
-                    padding: '13px 24px',
-                    borderRadius: '10px',
-                    fontWeight: '600',
-                    fontSize: '14px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Return to Home
-                </button>
-              </div>
-            </div>
-          )}
 
         </div>
       </div>
