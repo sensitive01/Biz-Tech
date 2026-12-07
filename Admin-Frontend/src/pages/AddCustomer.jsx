@@ -1157,7 +1157,7 @@ const AddCustomer = () => {
                     </div>
                     {offeringType === 'product' && <CheckCircle2 size={20} color="#2563EB" />}
                   </div>
-                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Physical Products</h3>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Businesses that Sell Only Products</h3>
                   <p style={{ margin: 0, fontSize: '12px', color: '#64748B', lineHeight: '1.4' }}>
                     Tangible goods requiring inventory, warehouse stock, and replenishment.
                   </p>
@@ -1184,7 +1184,7 @@ const AddCustomer = () => {
                     </div>
                     {offeringType === 'service' && <CheckCircle2 size={20} color="#2563EB" />}
                   </div>
-                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Services</h3>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Businesses that Provide Only Services</h3>
                   <p style={{ margin: 0, fontSize: '12px', color: '#64748B', lineHeight: '1.4' }}>
                     Consulting, repairs, labor, or billable hourly services (omits stock warehouse).
                   </p>
@@ -1212,7 +1212,7 @@ const AddCustomer = () => {
                     {offeringType === 'both' && <CheckCircle2 size={20} color="#2563EB" />}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Products & Services</h3>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Businesses that Sell Products & Provide Services</h3>
                     <span style={{ fontSize: '10px', background: '#DCFCE7', color: '#15803D', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>
                       Barcode POS
                     </span>
@@ -1243,7 +1243,7 @@ const AddCustomer = () => {
                     </div>
                     {offeringType === 'institution' && <CheckCircle2 size={20} color="#2563EB" />}
                   </div>
-                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Institutions</h3>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>Institutions & Organisations</h3>
                   <p style={{ margin: 0, fontSize: '12px', color: '#64748B', lineHeight: '1.4' }}>
                     Schools, hospitals, NGOs, trusts, clubs, media houses & government bodies.
                   </p>

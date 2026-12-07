@@ -1417,5 +1417,20 @@ body, .top-header, .sidebar, .card, .input-field, .btn-secondary {
   background-color: rgba(239, 68, 68, 0.15) !important;
 }
 
+/* Career Setup Professional Layout */
+.career-setup-layout {
+  display: grid;
+  grid-template-columns: 1.7fr 1.1fr;
+  gap: 28px;
+  align-items: start;
+}
+
+@media (max-width: 990px) {
+  .career-setup-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 
