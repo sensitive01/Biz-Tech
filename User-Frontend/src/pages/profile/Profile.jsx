@@ -9,6 +9,7 @@ import {
   Sun, Moon, Palette, Layout, Sparkles,
   Upload, RotateCcw, Image
 } from 'lucide-react';
+import { SocialLinksBar, SocialLinksInputs } from '@/components/SocialLinksBar';
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -28,7 +29,8 @@ const Profile = () => {
     businessName: '',
     regNo: '',
     address: '',
-    businessLogo: ''
+    businessLogo: '',
+    socialLinks: { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' }
   });
 
   // Password Change State
@@ -171,7 +173,8 @@ const Profile = () => {
           businessName: data.businessName || '',
           regNo: data.regNo || '',
           address: data.address || '',
-          businessLogo: data.businessLogo || ''
+          businessLogo: data.businessLogo || '',
+          socialLinks: data.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' }
         });
 
         if (Number(data.businessType) === 2) {
@@ -204,7 +207,8 @@ const Profile = () => {
             businessName: parsed.businessName || '',
             regNo: parsed.regNo || '',
             address: parsed.address || '',
-            businessLogo: parsed.businessLogo || ''
+            businessLogo: parsed.businessLogo || '',
+            socialLinks: parsed.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' }
           });
         }
       } finally {
@@ -223,7 +227,8 @@ const Profile = () => {
         businessName: user.businessName || '',
         regNo: user.regNo || '',
         address: user.address || '',
-        businessLogo: user.businessLogo || ''
+        businessLogo: user.businessLogo || '',
+        socialLinks: user.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' }
       });
     }
     setSaveSuccess(false);
@@ -238,7 +243,8 @@ const Profile = () => {
         businessName: user.businessName || '',
         regNo: user.regNo || '',
         address: user.address || '',
-        businessLogo: user.businessLogo || ''
+        businessLogo: user.businessLogo || '',
+        socialLinks: user.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' }
       });
     }
     setIsEditing(false);
@@ -339,7 +345,8 @@ const Profile = () => {
           regNo: formData.regNo,
           address: formData.address,
           businessLogo: formData.businessLogo,
-          workspaceTemplate: currentTemplate
+          workspaceTemplate: currentTemplate,
+          socialLinks: formData.socialLinks
         })
       });
 
@@ -870,6 +877,18 @@ const Profile = () => {
                 </p>
               </div>
 
+              <div style={{ padding: '16px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #F1F5F9', gridColumn: '1 / -1' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', marginBottom: '10px' }}>
+                  <Sparkles size={15} />
+                  <span style={{ fontSize: '12px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Website & Social Media Links</span>
+                </div>
+                <SocialLinksBar
+                  socialLinks={user?.socialLinks || {}}
+                  isOwner
+                  onManage={handleStartEdit}
+                />
+              </div>
+
               {Number(user?.businessType) === 2 && singleBranch && (
                 <div style={{ padding: '18px 20px', borderRadius: '12px', background: '#F0FDF4', border: '1px solid #BBF7D0', gridColumn: '1 / -1' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
@@ -946,6 +965,15 @@ const Profile = () => {
                   onChange={e => setFormData({ ...formData, address: e.target.value })} 
                   placeholder="Street address, City, State, PIN code..."
                   style={{ fontSize: '14px', resize: 'vertical' }}
+                />
+              </div>
+
+              <div style={{ gridColumn: '1 / -1' }}>
+                <SocialLinksInputs
+                  value={formData.socialLinks || {}}
+                  onChange={(links) => setFormData({ ...formData, socialLinks: links })}
+                  maxLinks={5}
+                  title="Website & Social Media Links (All 5 Pro Channels)"
                 />
               </div>
 

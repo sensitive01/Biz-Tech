@@ -51,8 +51,17 @@ const UserSchema = new mongoose.Schema({
     city: { type: String, default: '' },
     state: { type: String, default: '' },
     pincode: { type: String, default: '' },
+    shopLocation: { type: String, default: '' },
+    shopImages: { type: [String], default: [] },
     operatingHours: { type: String, default: '9:00 AM - 9:00 PM' },
     websiteOrSocial: { type: String, default: '' },
+    socialLinks: {
+      youtube: { type: String, default: '' },
+      facebook: { type: String, default: '' },
+      instagram: { type: String, default: '' },
+      linkedin: { type: String, default: '' },
+      whatsapp: { type: String, default: '' }
+    },
     description: { type: String, default: '' },
     panNumber: { type: String, default: '', uppercase: true, trim: true },
     panProofUrl: { type: String, default: '' },
@@ -64,6 +73,7 @@ const UserSchema = new mongoose.Schema({
     jobCategory: { type: String, default: '' },
     skills: { type: [String], default: [] },
     experience: { type: String, default: '' },
+    currentSalary: { type: String, default: '' },
     expectedSalary: { type: String, default: '' },
     city: { type: String, default: '' },
     currentArea: { type: String, default: '' },
@@ -76,6 +86,17 @@ const UserSchema = new mongoose.Schema({
     drivingLicense: { type: String, default: 'None' },
     qualification: { type: String, default: '' },
     bio: { type: String, default: '' },
+    aadhaarNumber: { type: String, default: '', trim: true },
+    aadhaarProofUrl: { type: String, default: '' },
+    aadhaarProofName: { type: String, default: '' },
+    isVerified: { type: Boolean, default: false },
+    socialLinks: {
+      youtube: { type: String, default: '' },
+      facebook: { type: String, default: '' },
+      instagram: { type: String, default: '' },
+      linkedin: { type: String, default: '' },
+      whatsapp: { type: String, default: '' }
+    },
     isAvailableForHire: { type: Boolean, default: true }
   },
   isOnboardingCompleted: {
@@ -93,6 +114,13 @@ const UserSchema = new mongoose.Schema({
   workspaceTemplate: {
     type: String,
     default: 'none'
+  },
+  socialLinks: {
+    youtube: { type: String, default: '' },
+    facebook: { type: String, default: '' },
+    instagram: { type: String, default: '' },
+    linkedin: { type: String, default: '' },
+    whatsapp: { type: String, default: '' }
   },
   industry: {
     type: String,

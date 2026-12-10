@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSelector from '@/components/LanguageSelector';
+import { SocialLinksBar, SocialLinksInputs } from '@/components/SocialLinksBar';
 
 const POPULAR_BUSINESS_TAGS = [
   'Retail', 'Wholesale', 'Kirana & Grocery', 'Supermarket',
@@ -66,7 +67,10 @@ const BusinessProfileView = () => {
           city: bp.city || data.city || '',
           state: bp.state || data.state || '',
           pincode: bp.pincode || data.pincode || '',
+          shopLocation: bp.shopLocation || '',
+          shopImages: Array.isArray(bp.shopImages) ? bp.shopImages : [],
           websiteOrSocial: bp.websiteOrSocial || '',
+          socialLinks: bp.socialLinks || data.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' },
           description: bp.description || '',
           panNumber: bp.panNumber || '',
           panProofUrl: bp.panProofUrl || '',
@@ -84,6 +88,49 @@ const BusinessProfileView = () => {
 
   const [uploadingModalProof, setUploadingModalProof] = useState(false);
   const [modalProofError, setModalProofError] = useState('');
+  const [uploadingModalShopImgs, setUploadingModalShopImgs] = useState(false);
+  const [modalShopImgError, setModalShopImgError] = useState('');
+
+  const handleModalShopImagesUpload = async (e) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    if (!selectedFiles.length) return;
+    const current = editForm.shopImages || [];
+    const remaining = 10 - current.length;
+    if (remaining <= 0) {
+      setModalShopImgError('Maximum of 10 shop images reached.');
+      e.target.value = '';
+      return;
+    }
+    if (selectedFiles.length > remaining) {
+      setModalShopImgError(`You can add up to ${remaining} more image(s) (max 10 total).`);
+      e.target.value = '';
+      return;
+    }
+    setModalShopImgError('');
+    setUploadingModalShopImgs(true);
+    try {
+      const token = localStorage.getItem('token');
+      const formData = new FormData();
+      selectedFiles.forEach(file => formData.append('images', file));
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/directory/upload-shop-images`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setModalShopImgError(data.message || 'Failed to upload shop images.');
+      } else {
+        const urls = (data.files || []).map(f => f.fileUrl).filter(Boolean);
+        setEditForm(prev => ({ ...prev, shopImages: [...(prev.shopImages || []), ...urls].slice(0, 10) }));
+      }
+    } catch (err) {
+      setModalShopImgError('Network error uploading shop images.');
+    } finally {
+      setUploadingModalShopImgs(false);
+      e.target.value = '';
+    }
+  };
 
   const handleModalProofUpload = async (e) => {
     const file = e.target.files[0];
@@ -392,6 +439,15 @@ const BusinessProfileView = () => {
               </div>
             )}
 
+            {/* Social Media & Website Icons */}
+            <div style={{ marginTop: '14px' }}>
+              <SocialLinksBar
+                socialLinks={bp.socialLinks || profile?.socialLinks || {}}
+                isOwner
+                onManage={() => setShowEdit(true)}
+              />
+            </div>
+
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid #F1F5F9', margin: 0 }} />
@@ -411,6 +467,17 @@ const BusinessProfileView = () => {
                 <span style={{ fontSize: '13.5px', fontWeight: '600', color: '#0F172A', display: 'block', marginTop: '2px', lineHeight: '1.4' }}>
                   {bp.address || 'Address not specified'}
                 </span>
+                {bp.shopLocation && (
+                  <span style={{ fontSize: '12.5px', color: '#2563EB', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '4px' }}>
+                    {bp.shopLocation.startsWith('http') ? (
+                      <a href={bp.shopLocation} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        Shop Location Pin <ExternalLink size={12} />
+                      </a>
+                    ) : (
+                      <>Shop Location: {bp.shopLocation}</>
+                    )}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -503,6 +570,29 @@ const BusinessProfileView = () => {
               <p style={{ margin: 0, fontSize: '13.5px', color: '#334155', lineHeight: '1.6', background: '#F8FAFC', padding: '14px 18px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 {bp.description}
               </p>
+            </div>
+          )}
+
+          {/* Shop Photos Gallery (up to 10 images) */}
+          {Array.isArray(bp.shopImages) && bp.shopImages.length > 0 && (
+            <div style={{ padding: '0 28px 24px 28px' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#64748B', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '10px' }}>
+                Shop Photos ({bp.shopImages.length} / 10)
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '10px' }}>
+                {bp.shopImages.map((imgUrl, idx) => (
+                  <a
+                    key={idx}
+                    href={imgUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ display: 'block', aspectRatio: '4 / 3', borderRadius: '10px', overflow: 'hidden', border: '1px solid #E2E8F0', background: '#F8FAFC' }}
+                    title="View full photo"
+                  >
+                    <img src={imgUrl} alt={`Shop ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </a>
+                ))}
+              </div>
             </div>
           )}
 
@@ -621,6 +711,43 @@ const BusinessProfileView = () => {
                 </div>
               </div>
 
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Shop Location (Landmark / Google Maps Link)</label>
+                <input type="text" placeholder="e.g. Near Bus Stand or https://maps.google.com/..." value={editForm.shopLocation || ''} onChange={e => setEditForm({...editForm, shopLocation: e.target.value})} style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+              </div>
+
+              {/* Shop Images in Edit Modal (up to 10) */}
+              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#0F172A' }}>Shop Photos (Max 10)</label>
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#2563EB' }}>{(editForm.shopImages || []).length} / 10</span>
+                </div>
+                {(editForm.shopImages || []).length < 10 && (
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', height: '40px', background: 'white', border: '1.5px dashed #3B82F6', borderRadius: '8px', cursor: uploadingModalShopImgs ? 'not-allowed' : 'pointer', color: '#2563EB', fontSize: '12px', fontWeight: '600', marginBottom: '8px' }}>
+                    {uploadingModalShopImgs ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                    <span>{uploadingModalShopImgs ? 'Uploading photos...' : 'Upload Shop Images'}</span>
+                    <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/jpg" disabled={uploadingModalShopImgs} onChange={handleModalShopImagesUpload} style={{ display: 'none' }} />
+                  </label>
+                )}
+                {modalShopImgError && <span style={{ fontSize: '11px', color: '#EF4444', display: 'block', marginBottom: '6px' }}>{modalShopImgError}</span>}
+                {(editForm.shopImages || []).length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '8px' }}>
+                    {(editForm.shopImages || []).map((imgUrl, idx) => (
+                      <div key={idx} style={{ position: 'relative', aspectRatio: '1', borderRadius: '8px', overflow: 'hidden', border: '1px solid #CBD5E1' }}>
+                        <img src={imgUrl} alt={`Shop ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <button
+                          type="button"
+                          onClick={() => setEditForm(prev => ({ ...prev, shopImages: prev.shopImages.filter((_, i) => i !== idx) }))}
+                          style={{ position: 'absolute', top: '2px', right: '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#EF4444', color: 'white', border: 'none', cursor: 'pointer', fontSize: '10px', fontWeight: '700' }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* PAN Card & Proof in Edit Modal */}
               <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#0F172A', marginBottom: '8px' }}>
@@ -733,6 +860,13 @@ const BusinessProfileView = () => {
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Website or Social Link</label>
                 <input type="text" placeholder="https://..." value={editForm.websiteOrSocial || ''} onChange={e => setEditForm({...editForm, websiteOrSocial: e.target.value})} style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
               </div>
+
+              <SocialLinksInputs
+                value={editForm.socialLinks || {}}
+                onChange={(links) => setEditForm({ ...editForm, socialLinks: links })}
+                maxLinks={2}
+                title="Social Media & Website Links (Any 2)"
+              />
 
               <div>
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>About Store / Specialities</label>

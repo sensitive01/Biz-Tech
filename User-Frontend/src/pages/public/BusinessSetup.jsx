@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSelector from '@/components/LanguageSelector';
+import { SocialLinksInputs } from '@/components/SocialLinksBar';
 
 const POPULAR_BUSINESS_TAGS = [
   'Retail', 'Wholesale', 'Kirana & Grocery', 'Supermarket',
@@ -46,10 +47,15 @@ const BusinessSetup = () => {
   const [businessCity, setBusinessCity] = useState('');
   const [businessState, setBusinessState] = useState('');
   const [businessPincode, setBusinessPincode] = useState('');
+  const [shopLocation, setShopLocation] = useState('');
+  const [shopImages, setShopImages] = useState([]);
+  const [uploadingShopImages, setUploadingShopImages] = useState(false);
+  const [shopImageError, setShopImageError] = useState('');
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
+  const [socialLinks, setSocialLinks] = useState({ youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' });
   const [description, setDescription] = useState('');
 
   // Statutory & PAN Verification Data
@@ -87,10 +93,13 @@ const BusinessSetup = () => {
         setBusinessCity(bp.city || '');
         setBusinessState(bp.state || '');
         setBusinessPincode(bp.pincode || '');
+        setShopLocation(bp.shopLocation || '');
+        setShopImages(Array.isArray(bp.shopImages) ? bp.shopImages : []);
         setPhone(bp.contactPhone || data.phone || '');
         setWhatsapp(bp.whatsappNumber || data.phone || '');
         setEmail(bp.email || data.email || '');
         setWebsite(bp.websiteOrSocial || '');
+        setSocialLinks(bp.socialLinks || data.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' });
         setDescription(bp.description || '');
         setPanNumber(bp.panNumber || '');
         setPanProofUrl(bp.panProofUrl || '');
@@ -159,6 +168,73 @@ const BusinessSetup = () => {
     }
   };
 
+  const handleShopImagesUpload = async (e) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
+
+    const remainingSlots = 10 - shopImages.length;
+    if (remainingSlots <= 0) {
+      setShopImageError('Maximum limit of 10 shop images reached.');
+      e.target.value = '';
+      return;
+    }
+
+    if (selectedFiles.length > remainingSlots) {
+      setShopImageError(`You can only add ${remainingSlots} more image(s) (maximum 10 total).`);
+      e.target.value = '';
+      return;
+    }
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+    for (const f of selectedFiles) {
+      if (!allowed.includes(f.type.toLowerCase())) {
+        setShopImageError('Only PNG, JPG, JPEG, and WEBP images are allowed.');
+        e.target.value = '';
+        return;
+      }
+      if (f.size > 10 * 1024 * 1024) {
+        setShopImageError(`"${f.name}" exceeds the 10MB per-image limit.`);
+        e.target.value = '';
+        return;
+      }
+    }
+
+    setShopImageError('');
+    setUploadingShopImages(true);
+
+    try {
+      const token = localStorage.getItem('token');
+      const formData = new FormData();
+      selectedFiles.forEach(file => formData.append('images', file));
+
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/directory/upload-shop-images`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setShopImageError(data.message || 'Failed to upload shop images.');
+      } else {
+        const urls = (data.files || []).map(f => f.fileUrl).filter(Boolean);
+        setShopImages(prev => [...prev, ...urls].slice(0, 10));
+      }
+    } catch (err) {
+      setShopImageError('Network error uploading shop images.');
+    } finally {
+      setUploadingShopImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const removeShopImage = (idxToRemove) => {
+    setShopImages(prev => prev.filter((_, idx) => idx !== idxToRemove));
+    setShopImageError('');
+  };
+
   const toggleTag = (tag) => {
     if (businessTags.includes(tag)) {
       setBusinessTags(businessTags.filter(t => t !== tag));
@@ -212,10 +288,13 @@ const BusinessSetup = () => {
         city: businessCity.trim(),
         state: businessState.trim(),
         pincode: businessPincode.trim(),
+        shopLocation: shopLocation.trim(),
+        shopImages,
         contactPhone: phone,
         whatsappNumber: sameAsPhone ? phone : (whatsapp.trim() || phone),
         email: email.trim(),
         websiteOrSocial: website.trim(),
+        socialLinks,
         description: description.trim(),
         panNumber: panNumber.trim().toUpperCase(),
         panProofUrl: panProofUrl.trim(),
@@ -653,6 +732,100 @@ const BusinessSetup = () => {
                   />
                 </div>
               </div>
+
+              <div style={{ marginTop: '12px' }}>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+                  Shop Location (Area / Landmark / Google Maps Pin Link)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Opposite Central Bus Stand, Anna Nagar or https://maps.google.com/..."
+                  value={shopLocation}
+                  onChange={e => setShopLocation(e.target.value)}
+                  style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              {/* Shop Images Upload (Up to 10 images) */}
+              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #E2E8F0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                  <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#0F172A' }}>
+                    Shop Photos / Storefront Images (Up to 10 Images)
+                  </label>
+                  <span style={{ fontSize: '11.5px', fontWeight: '700', background: '#EFF6FF', color: '#2563EB', padding: '3px 10px', borderRadius: '12px', border: '1px solid #BFDBFE' }}>
+                    {shopImages.length} / 10 Uploaded
+                  </span>
+                </div>
+
+                {shopImages.length < 10 && (
+                  <label style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    padding: '14px',
+                    background: 'white',
+                    border: '2px dashed #93C5FD',
+                    borderRadius: '10px',
+                    cursor: uploadingShopImages ? 'not-allowed' : 'pointer',
+                    color: '#2563EB',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    marginBottom: shopImages.length > 0 ? '12px' : '0'
+                  }}>
+                    {uploadingShopImages ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
+                    <span>{uploadingShopImages ? 'Uploading shop photos...' : `Click to upload shop images (${10 - shopImages.length} remaining)`}</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp,image/jpg"
+                      disabled={uploadingShopImages}
+                      onChange={handleShopImagesUpload}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                )}
+
+                {shopImageError && (
+                  <span style={{ fontSize: '12px', color: '#EF4444', fontWeight: '600', display: 'block', marginTop: '6px' }}>
+                    {shopImageError}
+                  </span>
+                )}
+
+                {shopImages.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: '10px', marginTop: '10px' }}>
+                    {shopImages.map((imgUrl, idx) => (
+                      <div key={idx} style={{ position: 'relative', aspectRatio: '1', borderRadius: '10px', overflow: 'hidden', border: '1px solid #CBD5E1', background: 'white' }}>
+                        <img src={imgUrl} alt={`Shop ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <button
+                          type="button"
+                          onClick={() => removeShopImage(idx)}
+                          title="Remove image"
+                          style={{
+                            position: 'absolute',
+                            top: '4px',
+                            right: '4px',
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '50%',
+                            background: 'rgba(239, 68, 68, 0.92)',
+                            color: 'white',
+                            border: 'none',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '11px',
+                            fontWeight: '800'
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Section 4: Direct Customer Contacts */}
@@ -714,6 +887,14 @@ const BusinessSetup = () => {
                 />
               </div>
             </div>
+
+            {/* Section 5: Social & Website Links (Any 2 for Free Registration) */}
+            <SocialLinksInputs
+              value={socialLinks}
+              onChange={setSocialLinks}
+              maxLinks={2}
+              title="Website & Social Media Links (Any 2)"
+            />
 
             {/* Submit Button */}
             <button

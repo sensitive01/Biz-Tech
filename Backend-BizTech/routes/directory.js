@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const User = require('../models/User');
+const { sanitizeSocialLinks } = require('../utils/socialLinksHelper');
 
 // Multer Storage for PAN Verification Proofs
 const panProofDir = path.join(__dirname, '../uploads/pan-proofs');
@@ -31,6 +32,64 @@ const uploadPanProof = multer({
       cb(null, true);
     } else {
       cb(new Error('Only JPG, PNG, WEBP images and PDF documents are allowed as PAN proof.'));
+    }
+  }
+});
+
+// Multer Storage for Free Business Shop Images (up to 10)
+const shopImageDir = path.join(__dirname, '../uploads/shop-images');
+if (!fs.existsSync(shopImageDir)) {
+  fs.mkdirSync(shopImageDir, { recursive: true });
+}
+
+const shopImageStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, shopImageDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const cleanBase = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `shop_${cleanBase}_${uniqueSuffix}${ext}`);
+  }
+});
+
+const uploadShopImages = multer({
+  storage: shopImageStorage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+    if (allowed.includes(file.mimetype.toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, PNG, and WEBP images are allowed for shop photos.'));
+    }
+  }
+});
+
+// Multer Storage for Career Aadhaar Verification Proofs
+const aadhaarProofDir = path.join(__dirname, '../uploads/aadhaar-proofs');
+if (!fs.existsSync(aadhaarProofDir)) {
+  fs.mkdirSync(aadhaarProofDir, { recursive: true });
+}
+
+const aadhaarProofStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, aadhaarProofDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const cleanBase = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `aadhaar_${cleanBase}_${uniqueSuffix}${ext}`);
+  }
+});
+
+const uploadAadhaarProof = multer({
+  storage: aadhaarProofStorage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'application/pdf'];
+    if (allowed.includes(file.mimetype.toLowerCase())) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only JPG, PNG, WEBP images and PDF documents are allowed as Aadhaar proof.'));
     }
   }
 });
@@ -115,8 +174,11 @@ router.get('/businesses', async (req, res) => {
       city: b.businessProfile?.city || '',
       state: b.businessProfile?.state || '',
       pincode: b.businessProfile?.pincode || '',
+      shopLocation: b.businessProfile?.shopLocation || '',
+      shopImages: Array.isArray(b.businessProfile?.shopImages) ? b.businessProfile.shopImages : [],
       operatingHours: b.businessProfile?.operatingHours || '9:00 AM - 9:00 PM',
       websiteOrSocial: b.businessProfile?.websiteOrSocial || '',
+      socialLinks: b.businessProfile?.socialLinks || {},
       description: b.businessProfile?.description || '',
       panNumber: b.businessProfile?.panNumber || '',
       panProofUrl: b.businessProfile?.panProofUrl || '',
@@ -181,6 +243,7 @@ router.get('/careers', async (req, res) => {
           { 'careerProfile.currentArea': regex },
           { 'careerProfile.qualification': regex },
           { 'careerProfile.bio': regex },
+          { 'careerProfile.aadhaarNumber': regex },
           { tags: { $in: [regex] } },
           { 'careerProfile.skills': { $in: [regex] } }
         ]
@@ -199,6 +262,7 @@ router.get('/careers', async (req, res) => {
       jobCategory: c.careerProfile?.jobCategory || 'General Staff',
       skills: c.careerProfile?.skills?.length ? c.careerProfile.skills : c.tags,
       experience: c.careerProfile?.experience || 'Fresher',
+      currentSalary: c.careerProfile?.currentSalary || '',
       expectedSalary: c.careerProfile?.expectedSalary || '',
       city: c.careerProfile?.city || '',
       currentArea: c.careerProfile?.currentArea || '',
@@ -211,6 +275,11 @@ router.get('/careers', async (req, res) => {
       drivingLicense: c.careerProfile?.drivingLicense || 'None',
       qualification: c.careerProfile?.qualification || '',
       bio: c.careerProfile?.bio || '',
+      aadhaarNumber: c.careerProfile?.aadhaarNumber || '',
+      aadhaarProofUrl: c.careerProfile?.aadhaarProofUrl || '',
+      aadhaarProofName: c.careerProfile?.aadhaarProofName || '',
+      isVerified: Boolean(c.careerProfile?.isVerified),
+      socialLinks: c.careerProfile?.socialLinks || {},
       isAvailableForHire: c.careerProfile?.isAvailableForHire !== false,
       registeredAt: c.createdAt
     }));
@@ -264,6 +333,66 @@ router.post('/upload-pan-proof', auth, (req, res) => {
   });
 });
 
+// @route   POST /api/directory/upload-shop-images
+// @desc    Upload up to 10 shop photos for free business registration
+// @access  Authenticated
+router.post('/upload-shop-images', auth, (req, res) => {
+  uploadShopImages.array('images', 10)(req, res, (err) => {
+    if (err) {
+      console.error('Shop images upload error:', err);
+      return res.status(400).json({ success: false, message: err.message || 'Failed to upload shop images' });
+    }
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: 'No image files provided.' });
+    }
+
+    const host = req.get('host');
+    const protocol = req.protocol;
+    const files = req.files.map(file => ({
+      fileUrl: `${protocol}://${host}/uploads/shop-images/${file.filename}`,
+      fileName: file.filename,
+      originalName: file.originalname,
+      size: file.size,
+      mimetype: file.mimetype
+    }));
+
+    res.json({
+      success: true,
+      files,
+      message: `${files.length} shop image(s) uploaded successfully`
+    });
+  });
+});
+
+// @route   POST /api/directory/upload-aadhaar-proof
+// @desc    Upload Aadhaar card image or PDF proof for career registration
+// @access  Authenticated
+router.post('/upload-aadhaar-proof', auth, (req, res) => {
+  uploadAadhaarProof.single('proof')(req, res, (err) => {
+    if (err) {
+      console.error('Aadhaar proof upload error:', err);
+      return res.status(400).json({ success: false, message: err.message || 'Failed to upload Aadhaar proof' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No proof file uploaded. Please select an image or PDF.' });
+    }
+
+    const host = req.get('host');
+    const protocol = req.protocol;
+    const fileUrl = `${protocol}://${host}/uploads/aadhaar-proofs/${req.file.filename}`;
+
+    res.json({
+      success: true,
+      fileUrl,
+      fileName: req.file.filename,
+      originalName: req.file.originalname,
+      size: req.file.size,
+      mimetype: req.file.mimetype,
+      message: 'Aadhaar card proof uploaded successfully'
+    });
+  });
+});
+
 // @route   PUT /api/directory/my-business-profile
 // @desc    Update current free business profile
 // @access  Authenticated
@@ -274,9 +403,28 @@ router.put('/my-business-profile', auth, async (req, res) => {
 
     const {
       businessName, category, tags, ownerName, contactPhone, whatsappNumber,
-      email, address, city, state, pincode, operatingHours, websiteOrSocial, description,
-      panNumber, panProofUrl, panProofName
+      email, address, city, state, pincode, shopLocation, shopImages,
+      operatingHours, websiteOrSocial, description,
+      panNumber, panProofUrl, panProofName, socialLinks
     } = req.body;
+
+    if (shopImages !== undefined) {
+      if (!Array.isArray(shopImages)) {
+        return res.status(400).json({ message: 'Invalid shop images format.' });
+      }
+      if (shopImages.length > 10) {
+        return res.status(400).json({ message: 'You can upload a maximum of 10 shop images.' });
+      }
+    }
+
+    let sanitizedLinks = null;
+    if (socialLinks !== undefined) {
+      const socialResult = sanitizeSocialLinks(socialLinks, 'free_business');
+      if (!socialResult.ok) {
+        return res.status(400).json({ message: socialResult.error });
+      }
+      sanitizedLinks = socialResult.socialLinks;
+    }
 
     // Validate PAN Number if provided
     let cleanPan = '';
@@ -316,9 +464,12 @@ router.put('/my-business-profile', auth, async (req, res) => {
       ...(city ? { city } : {}),
       ...(state ? { state } : {}),
       ...(pincode ? { pincode } : {}),
+      ...(shopLocation !== undefined ? { shopLocation: String(shopLocation).trim() } : {}),
+      ...(Array.isArray(shopImages) ? { shopImages: shopImages.slice(0, 10).filter(Boolean) } : {}),
       ...(operatingHours ? { operatingHours } : {}),
-      ...(websiteOrSocial ? { websiteOrSocial } : {}),
-      ...(description ? { description } : {}),
+      ...(websiteOrSocial !== undefined ? { websiteOrSocial } : {}),
+      ...(sanitizedLinks ? { socialLinks: sanitizedLinks } : {}),
+      ...(description !== undefined ? { description } : {}),
       ...(cleanPan ? { panNumber: cleanPan } : {}),
       ...(panProofUrl ? { panProofUrl } : {}),
       ...(panProofName ? { panProofName } : {})
@@ -331,6 +482,9 @@ router.put('/my-business-profile', auth, async (req, res) => {
       user.businessName = businessName;
     }
 
+    if (sanitizedLinks) {
+      user.socialLinks = sanitizedLinks;
+    }
     user.accountType = 'free_business';
     user.isOnboardingCompleted = true;
 
@@ -351,10 +505,45 @@ router.put('/my-career-profile', auth, async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const {
-      fullName, jobCategory, skills, experience, expectedSalary, city, currentArea,
+      fullName, jobCategory, skills, experience, currentSalary, expectedSalary, city, currentArea,
       pincode, contactPhone, whatsappNumber, email, availability, employmentType,
-      drivingLicense, qualification, bio, isAvailableForHire
+      drivingLicense, qualification, bio, isAvailableForHire, socialLinks,
+      aadhaarNumber, aadhaarProofUrl, aadhaarProofName
     } = req.body;
+
+    let cleanAadhaar = '';
+    if (aadhaarNumber !== undefined && typeof aadhaarNumber === 'string' && aadhaarNumber.trim()) {
+      cleanAadhaar = aadhaarNumber.replace(/\D/g, '');
+      if (!/^[0-9]{12}$/.test(cleanAadhaar)) {
+        return res.status(400).json({
+          message: 'Invalid Aadhaar Card Number format. Must be exactly 12 digits.'
+        });
+      }
+
+      const existingAadhaar = await User.findOne({
+        _id: { $ne: user._id },
+        accountType: 'free_career',
+        'careerProfile.aadhaarNumber': cleanAadhaar
+      });
+
+      if (existingAadhaar) {
+        return res.status(400).json({
+          message: `Aadhaar Card Number "${cleanAadhaar}" is already registered by another candidate. Each candidate must have a unique Aadhaar.`
+        });
+      }
+    }
+
+    const prevAadhaar = user.careerProfile?.aadhaarNumber || '';
+    const aadhaarChanged = Boolean(cleanAadhaar && cleanAadhaar !== prevAadhaar);
+
+    let sanitizedLinks = null;
+    if (socialLinks !== undefined) {
+      const socialResult = sanitizeSocialLinks(socialLinks, 'free_career');
+      if (!socialResult.ok) {
+        return res.status(400).json({ message: socialResult.error });
+      }
+      sanitizedLinks = socialResult.socialLinks;
+    }
 
     user.careerProfile = {
       ...(user.careerProfile?.toObject ? user.careerProfile.toObject() : (user.careerProfile || {})),
@@ -362,7 +551,8 @@ router.put('/my-career-profile', auth, async (req, res) => {
       ...(jobCategory ? { jobCategory } : {}),
       ...(skills ? { skills } : {}),
       ...(experience ? { experience } : {}),
-      ...(expectedSalary ? { expectedSalary } : {}),
+      ...(currentSalary !== undefined ? { currentSalary: String(currentSalary).trim() } : {}),
+      ...(expectedSalary !== undefined ? { expectedSalary: String(expectedSalary).trim() } : {}),
       ...(city ? { city } : {}),
       ...(currentArea ? { currentArea } : {}),
       ...(pincode ? { pincode } : {}),
@@ -374,6 +564,11 @@ router.put('/my-career-profile', auth, async (req, res) => {
       ...(drivingLicense ? { drivingLicense } : {}),
       ...(qualification ? { qualification } : {}),
       ...(bio !== undefined ? { bio } : {}),
+      ...(cleanAadhaar ? { aadhaarNumber: cleanAadhaar } : {}),
+      ...(aadhaarProofUrl !== undefined ? { aadhaarProofUrl } : {}),
+      ...(aadhaarProofName !== undefined ? { aadhaarProofName } : {}),
+      ...(aadhaarChanged ? { isVerified: false } : {}),
+      ...(sanitizedLinks ? { socialLinks: sanitizedLinks } : {}),
       ...(isAvailableForHire !== undefined ? { isAvailableForHire } : {})
     };
 
@@ -384,6 +579,9 @@ router.put('/my-career-profile', auth, async (req, res) => {
       user.fullName = fullName;
     }
 
+    if (sanitizedLinks) {
+      user.socialLinks = sanitizedLinks;
+    }
     user.accountType = 'free_career';
     user.isOnboardingCompleted = true;
 

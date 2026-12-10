@@ -15,6 +15,7 @@ const { seedCatalogueFromUser } = require('../utils/catalogueSeeder');
 const { checkEmailInUse } = require('../utils/emailValidator');
 const { checkPhoneInUse } = require('../utils/phoneValidator');
 const { isSubscriptionExpired, calculatePlanExpiry, formatDateString } = require('../utils/subscriptionHelper');
+const { sanitizeSocialLinks } = require('../utils/socialLinksHelper');
 
 // Helper to generate a unique human-readable tenant ID
 const generateUserId = async () => {
@@ -192,6 +193,11 @@ router.post('/register', async (req, res) => {
 
     const bp = req.body.businessProfile || {};
     const cp = req.body.careerProfile || {};
+    const rawSocial = req.body.socialLinks || bp.socialLinks || cp.socialLinks || {};
+    const socialResult = sanitizeSocialLinks(rawSocial, accountType);
+    if (!socialResult.ok) {
+      return res.status(400).json({ message: socialResult.error });
+    }
 
     // Create new user with unique ID
     const userId = await generateUserId();
@@ -221,6 +227,7 @@ router.post('/register', async (req, res) => {
         pincode: bp.pincode || '',
         operatingHours: bp.operatingHours || '9:00 AM - 9:00 PM',
         websiteOrSocial: bp.websiteOrSocial || '',
+        socialLinks: accountType === 'free_business' ? socialResult.socialLinks : undefined,
         description: bp.description || '',
         isVerified: false
       },
@@ -241,8 +248,11 @@ router.post('/register', async (req, res) => {
         drivingLicense: cp.drivingLicense || 'None',
         qualification: cp.qualification || '',
         bio: cp.bio || '',
+        socialLinks: accountType === 'free_career' ? socialResult.socialLinks : undefined,
         isAvailableForHire: accountType === 'free_career'
       },
+      workspaceTemplate: 'none',
+      socialLinks: socialResult.socialLinks,
       isOnboardingCompleted: false,
       businessType: targetTypeNum,
       businessName: bp.businessName || businessName,
@@ -303,6 +313,7 @@ router.post('/register', async (req, res) => {
             isOnboardingCompleted: user.isOnboardingCompleted,
             businessProfile: user.businessProfile,
             careerProfile: user.careerProfile,
+            socialLinks: user.socialLinks || {},
             tags: user.tags || [],
             modules: user.modules 
           } 
@@ -415,6 +426,7 @@ router.post('/login', async (req, res) => {
               accountType: user.accountType || 'pro_business',
               businessProfile: user.businessProfile,
               careerProfile: user.careerProfile,
+              socialLinks: user.socialLinks || {},
               tags: user.tags || [],
               businessName: user.businessName,
               panNumber: user.panNumber,
@@ -519,6 +531,7 @@ router.post('/login', async (req, res) => {
                 businessOfferingType: business.offeringType || 'both',
                 businessOperationsType: business.operationsType || 'both',
                 businessType: 4,
+                socialLinks: parentUserWithBiz.socialLinks || {},
                 modules: parentUserWithBiz.modules || ['products_services', 'inventory', 'sales', 'expenses']
               }
             });
@@ -602,6 +615,7 @@ router.post('/login', async (req, res) => {
               businessName: branch.businessName || (parentUser ? parentUser.businessName : 'BizTech Store'),
               businessOfferingType: bizOfferingType,
               businessOperationsType: bizOperationsType,
+              socialLinks: parentUser?.socialLinks || {},
               modules: parentUser ? parentUser.modules : ['products_services', 'inventory', 'sales', 'expenses']
             }
           });
@@ -691,6 +705,7 @@ router.post('/login', async (req, res) => {
               position: employee.position || employee.designation || 'Staff',
               status: employee.status || 'Active',
               businessType: parentUser ? parentUser.businessType : 2,
+              socialLinks: parentUser?.socialLinks || {},
               modules: (Array.isArray(employee.modules) && employee.modules.length > 0)
                 ? Array.from(new Set([...employee.modules, 'customers', 'expenses', 'documents', 'reminders']))
                 : ['products_services', 'inventory', 'purchases', 'sales', 'attendance', 'leaves', 'customers', 'expenses', 'documents', 'reminders']
@@ -765,6 +780,7 @@ router.post('/login', async (req, res) => {
               associatedBusiness: investor.associatedBusiness,
               associatedBranch: investor.associatedBranch,
               isReadOnly: true,
+              socialLinks: parentUser?.socialLinks || {},
               modules: ['products_services', 'inventory', 'customers', 'expenses', 'purchases', 'sales', 'documents', 'investors']
             }
           });
@@ -815,7 +831,8 @@ router.post('/onboarding', async (req, res) => {
     const { 
       businesses, singleBusiness, businessName, address, regNo, phone, 
       branches, employees, modules, businessType, offeringType, businessOfferingType,
-      category, categories, subCategory, documents, subscription, ownerName, gstNumber
+      category, categories, subCategory, documents, subscription, ownerName, gstNumber,
+      socialLinks
     } = req.body;
     const userId = decoded.user.id;
 
@@ -1079,6 +1096,10 @@ router.post('/onboarding', async (req, res) => {
     if (address) user.address = address;
     if (regNo) user.regNo = regNo;
     if (phone && !user.businessPhone) user.businessPhone = phone;
+    if (socialLinks && typeof socialLinks === 'object') {
+      const socialResult = sanitizeSocialLinks(socialLinks, 'pro_business');
+      user.socialLinks = socialResult.socialLinks;
+    }
 
     if (modules && Array.isArray(modules) && modules.length > 0) {
       user.modules = Array.from(new Set([...modules, 'documents', 'reminders', 'expenses', 'customers', 'sales']));
@@ -1380,6 +1401,7 @@ router.get('/me', async (req, res) => {
         businessOfferingType: business.offeringType || 'both',
         businessOperationsType: business.operationsType || 'both',
         businessType: 4,
+        socialLinks: parentUser.socialLinks || {},
         modules: parentUser.modules || ['products_services', 'inventory', 'sales', 'expenses']
       });
     }
@@ -1419,6 +1441,7 @@ router.get('/me', async (req, res) => {
         businessName: branch.businessName || (parentUser ? parentUser.businessName : 'BizTech Store'),
         businessOfferingType: bizOfferingType,
         businessOperationsType: bizOperationsType,
+        socialLinks: parentUser?.socialLinks || {},
         modules: parentUser ? parentUser.modules : ['products_services', 'inventory', 'sales', 'expenses']
       });
     }
@@ -1462,6 +1485,7 @@ router.get('/me', async (req, res) => {
         designation: employee.designation || employee.position || 'Staff',
         position: employee.position || employee.designation || 'Staff',
         status: employee.status || 'Active',
+        socialLinks: parentUser?.socialLinks || {},
         modules: (Array.isArray(employee.modules) && employee.modules.length > 0)
           ? Array.from(new Set([...employee.modules, 'customers', 'expenses', 'documents', 'reminders']))
           : ['products_services', 'inventory', 'purchases', 'sales', 'attendance', 'leaves', 'customers', 'expenses', 'documents', 'reminders']
@@ -1504,6 +1528,7 @@ router.get('/me', async (req, res) => {
         associatedBranch: investor.associatedBranch,
         status: investor.status,
         isReadOnly: true,
+        socialLinks: parentUser?.socialLinks || {},
         modules: ['products_services', 'inventory', 'customers', 'expenses', 'purchases', 'sales', 'documents', 'investors']
       });
     }
@@ -1667,10 +1692,23 @@ router.put('/profile', async (req, res) => {
     if (!token) return res.status(401).json({ message: 'No token, authorization denied' });
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-    const { fullName, phone, businessName, industry, address, regNo, businessPhone, businessLogo, workspaceTemplate } = req.body;
+    const { fullName, phone, businessName, industry, address, regNo, businessPhone, businessLogo, workspaceTemplate, socialLinks } = req.body;
 
     const user = await User.findById(decoded.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (socialLinks && typeof socialLinks === 'object') {
+      const socialResult = sanitizeSocialLinks(socialLinks, user.accountType || 'pro_business');
+      if (!socialResult.ok) {
+        return res.status(400).json({ message: socialResult.error });
+      }
+      user.socialLinks = socialResult.socialLinks;
+      if (user.accountType === 'free_business' && user.businessProfile) {
+        user.businessProfile.socialLinks = socialResult.socialLinks;
+      } else if (user.accountType === 'free_career' && user.careerProfile) {
+        user.careerProfile.socialLinks = socialResult.socialLinks;
+      }
+    }
 
     if (fullName) user.fullName = fullName;
     if (phone) user.phone = phone;

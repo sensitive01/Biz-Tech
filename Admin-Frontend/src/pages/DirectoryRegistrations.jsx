@@ -185,6 +185,8 @@ const DirectoryRegistrations = () => {
         city: item.city || '',
         state: item.state || '',
         pincode: item.pincode || '',
+        shopLocation: item.shopLocation || '',
+        shopImages: Array.isArray(item.shopImages) ? item.shopImages : [],
         tags: Array.isArray(item.tags) ? [...item.tags] : [],
         websiteOrSocial: item.websiteOrSocial || '',
         description: item.description || '',
@@ -207,7 +209,12 @@ const DirectoryRegistrations = () => {
         qualification: item.qualification || '',
         employmentType: item.employmentType || 'Full-time',
         availability: item.availability || 'Immediate',
+        currentSalary: item.currentSalary || '',
         expectedSalary: item.expectedSalary || '',
+        aadhaarNumber: item.aadhaarNumber || '',
+        aadhaarProofUrl: item.aadhaarProofUrl || '',
+        aadhaarProofName: item.aadhaarProofName || '',
+        isVerified: Boolean(item.isVerified),
         drivingLicense: item.drivingLicense || 'None',
         skills: Array.isArray(item.skills) ? [...item.skills] : [],
         bio: item.bio || '',
@@ -327,6 +334,8 @@ const DirectoryRegistrations = () => {
       city: '',
       state: '',
       pincode: '',
+      shopLocation: '',
+      shopImages: [],
       category: 'Retail',
       tags: ['Retail'],
       websiteOrSocial: '',
@@ -342,7 +351,11 @@ const DirectoryRegistrations = () => {
       qualification: "Bachelor's Degree (Any)",
       employmentType: 'Full-time',
       availability: 'Immediate',
+      currentSalary: '',
       expectedSalary: 'Negotiable',
+      aadhaarNumber: '',
+      aadhaarProofUrl: '',
+      aadhaarProofName: '',
       drivingLicense: 'None',
       skills: ['Customer Service', 'Store Operations'],
       currentArea: '',
@@ -469,6 +482,8 @@ const DirectoryRegistrations = () => {
           city: data.business.businessProfile?.city || '',
           state: data.business.businessProfile?.state || '',
           pincode: data.business.businessProfile?.pincode || '',
+          shopLocation: data.business.businessProfile?.shopLocation || '',
+          shopImages: Array.isArray(data.business.businessProfile?.shopImages) ? data.business.businessProfile.shopImages : [],
           websiteOrSocial: data.business.businessProfile?.websiteOrSocial || '',
           description: data.business.businessProfile?.description || '',
           panNumber: data.business.businessProfile?.panNumber || '',
@@ -486,7 +501,12 @@ const DirectoryRegistrations = () => {
           jobCategory: data.candidate.careerProfile?.jobCategory || 'General Work',
           skills: data.candidate.careerProfile?.skills || [],
           experience: data.candidate.careerProfile?.experience || 'Fresher',
+          currentSalary: data.candidate.careerProfile?.currentSalary || '',
           expectedSalary: data.candidate.careerProfile?.expectedSalary || '',
+          aadhaarNumber: data.candidate.careerProfile?.aadhaarNumber || '',
+          aadhaarProofUrl: data.candidate.careerProfile?.aadhaarProofUrl || '',
+          aadhaarProofName: data.candidate.careerProfile?.aadhaarProofName || '',
+          isVerified: Boolean(data.candidate.careerProfile?.isVerified),
           city: data.candidate.careerProfile?.city || '',
           currentArea: data.candidate.careerProfile?.currentArea || '',
           pincode: data.candidate.careerProfile?.pincode || '',
@@ -523,6 +543,23 @@ const DirectoryRegistrations = () => {
       if (res.ok) {
         setBusinesses(prev => prev.map(b => b._id === bizId ? { ...b, isVerified: !b.isVerified } : b));
         if (viewItem && viewItem.data._id === bizId) {
+          setViewItem(prev => ({ ...prev, data: { ...prev.data, isVerified: !prev.data.isVerified } }));
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Toggle Career Aadhaar Verification
+  const handleToggleCareerVerification = async (careerId) => {
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/directory/verify-career/${careerId}`, {
+        method: 'PUT'
+      });
+      if (res.ok) {
+        setCareers(prev => prev.map(c => c._id === careerId ? { ...c, isVerified: !c.isVerified } : c));
+        if (viewItem && viewItem.data._id === careerId) {
           setViewItem(prev => ({ ...prev, data: { ...prev.data, isVerified: !prev.data.isVerified } }));
         }
       }
@@ -1426,6 +1463,7 @@ const DirectoryRegistrations = () => {
                   <th style={{ padding: '14px 18px' }}>CONTACT</th>
                   <th style={{ padding: '14px 18px' }}>LOCATION</th>
                   <th style={{ padding: '14px 18px' }}>SKILLS</th>
+                  <th style={{ padding: '14px 18px' }}>AADHAAR VERIFICATION</th>
                   <th style={{ padding: '14px 18px' }}>HIRE STATUS</th>
                   <th style={{ padding: '14px 18px', textAlign: 'center' }}>ACTIONS</th>
                 </tr>
@@ -1503,6 +1541,36 @@ const DirectoryRegistrations = () => {
                           {(!c.skills || c.skills.length === 0) && (
                             <span style={{ color: '#94A3B8', fontSize: '12px' }}>No skills listed</span>
                           )}
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '14px 18px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                          {c.aadhaarNumber && (
+                            <span style={{ fontSize: '11.5px', fontWeight: '700', fontFamily: 'monospace', color: '#334155' }}>
+                              {c.aadhaarNumber}
+                            </span>
+                          )}
+                          <button
+                            onClick={() => handleToggleCareerVerification(c._id)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '12px',
+                              border: c.isVerified ? '1px solid #BBF7D0' : '1px solid #E2E8F0',
+                              fontSize: '11.5px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              background: c.isVerified ? '#DCFCE7' : '#F1F5F9',
+                              color: c.isVerified ? '#166534' : '#64748B'
+                            }}
+                            title={c.isVerified ? 'Click to set Unverified' : 'Click to Verify Candidate Aadhaar'}
+                          >
+                            {c.isVerified ? <CheckCircle2 size={13} color="#16A34A" /> : <XCircle size={13} color="#94A3B8" />}
+                            {c.isVerified ? 'Verified' : 'Unverified'}
+                          </button>
                         </div>
                       </td>
 
@@ -1728,7 +1796,27 @@ const DirectoryRegistrations = () => {
                   <p style={{ margin: '3px 0 0 0', color: '#334155' }}>
                     {viewItem.data.address || 'Address pending'}, {viewItem.data.city || ''} {viewItem.data.state ? `, ${viewItem.data.state}` : ''} {viewItem.data.pincode ? `- ${viewItem.data.pincode}` : ''}
                   </p>
+                  {viewItem.data.shopLocation && (
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#2563EB', fontWeight: '600' }}>
+                      Shop Location: {viewItem.data.shopLocation}
+                    </p>
+                  )}
                 </div>
+
+                {Array.isArray(viewItem.data.shopImages) && viewItem.data.shopImages.length > 0 && (
+                  <div>
+                    <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+                      Shop Photos ({viewItem.data.shopImages.length} / 10)
+                    </span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: '8px' }}>
+                      {viewItem.data.shopImages.map((imgUrl, idx) => (
+                        <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'block', aspectRatio: '1', borderRadius: '8px', overflow: 'hidden', border: '1px solid #E2E8F0' }}>
+                          <img src={imgUrl} alt={`Shop ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {viewItem.data.websiteOrSocial && (
                   <div>
@@ -1765,6 +1853,85 @@ const DirectoryRegistrations = () => {
             ) : (
               /* Career Details */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '13.5px' }}>
+                {/* Admin Aadhaar Verification Box */}
+                <div style={{
+                  background: viewItem.data.isVerified ? '#F0FDF4' : (viewItem.data.aadhaarProofUrl ? '#EFF6FF' : '#FEF3C7'),
+                  border: viewItem.data.isVerified ? '1px solid #BBF7D0' : (viewItem.data.aadhaarProofUrl ? '1px solid #BFDBFE' : '1px solid #FDE68A'),
+                  borderRadius: '12px',
+                  padding: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: viewItem.data.isVerified ? '#166534' : (viewItem.data.aadhaarProofUrl ? '#1E40AF' : '#92400E'), textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        Aadhaar Verification Status
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                        {viewItem.data.isVerified ? (
+                          <span style={{ color: '#166534', fontWeight: '800', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                            <CheckCircle2 size={16} /> Aadhaar Verified Candidate
+                          </span>
+                        ) : (
+                          <span style={{ color: viewItem.data.aadhaarProofUrl ? '#1D4ED8' : '#B45309', fontWeight: '800', fontSize: '14.5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                            <Clock size={16} /> {viewItem.data.aadhaarProofUrl ? 'Ready for Admin Verification' : 'Pending Aadhaar & Verification'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCareerVerification(viewItem.data._id)}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        fontSize: '13px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        background: viewItem.data.isVerified ? '#DC2626' : '#16A34A',
+                        color: 'white'
+                      }}
+                    >
+                      {viewItem.data.isVerified ? <><XCircle size={15} /> Revoke Verification</> : <><CheckCircle2 size={15} /> Verify Candidate</>}
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: 'white', padding: '12px 14px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Aadhaar Number</span>
+                      <p style={{ margin: '3px 0 0 0', fontWeight: '800', color: '#0F172A', fontFamily: 'monospace', fontSize: '14px' }}>
+                        {viewItem.data.aadhaarNumber || 'Not submitted'}
+                      </p>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Aadhaar Proof Document</span>
+                      {viewItem.data.aadhaarProofUrl ? (
+                        <div style={{ marginTop: '4px' }}>
+                          {viewItem.data.aadhaarProofUrl.toLowerCase().endsWith('.pdf') ? (
+                            <a href={viewItem.data.aadhaarProofUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563EB', fontWeight: '700', fontSize: '12.5px', textDecoration: 'none' }}>
+                              Open Aadhaar PDF
+                            </a>
+                          ) : (
+                            <a href={viewItem.data.aadhaarProofUrl} target="_blank" rel="noopener noreferrer">
+                              <img src={viewItem.data.aadhaarProofUrl} alt="Aadhaar Proof" style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <p style={{ margin: '3px 0 0 0', color: '#EF4444', fontSize: '12.5px', fontWeight: '600' }}>
+                          No Aadhaar proof uploaded
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: '#F8FAFC', padding: '14px', borderRadius: '12px' }}>
                   <div>
                     <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Sector & Role</span>
@@ -1811,9 +1978,14 @@ const DirectoryRegistrations = () => {
                     <p style={{ margin: '3px 0 0 0', fontWeight: '600', color: '#16A34A' }}>{viewItem.data.availability || 'Immediate'}</p>
                   </div>
                   <div>
-                    <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Expected Salary</span>
-                    <p style={{ margin: '3px 0 0 0', color: '#334155' }}>{viewItem.data.expectedSalary || 'Negotiable'}</p>
+                    <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Current Salary</span>
+                    <p style={{ margin: '3px 0 0 0', color: '#334155', fontWeight: '600' }}>{viewItem.data.currentSalary || 'Not specified'}</p>
                   </div>
+                </div>
+
+                <div>
+                  <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Expected Salary</span>
+                  <p style={{ margin: '3px 0 0 0', color: '#16A34A', fontWeight: '700' }}>{viewItem.data.expectedSalary || 'Negotiable'}</p>
                 </div>
 
                 {viewItem.data.drivingLicense && viewItem.data.drivingLicense !== 'None' && (
@@ -1987,6 +2159,11 @@ const DirectoryRegistrations = () => {
                   </div>
 
                   <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Shop Location (Landmark / Maps Pin Link)</label>
+                    <input type="text" placeholder="e.g. Near Bus Stand or https://maps.google.com/..." value={editForm.shopLocation || ''} onChange={e => setEditForm({ ...editForm, shopLocation: e.target.value })} style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+                  </div>
+
+                  <div>
                     <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Website or Social Link</label>
                     <input type="text" placeholder="https://..." value={editForm.websiteOrSocial || ''} onChange={e => setEditForm({ ...editForm, websiteOrSocial: e.target.value })} style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
                   </div>
@@ -2145,9 +2322,33 @@ const DirectoryRegistrations = () => {
                       </select>
                     </div>
                     <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Current Salary</label>
+                      <input type="text" placeholder="e.g. ₹18,000 / month" value={editForm.currentSalary || ''} onChange={e => setEditForm({ ...editForm, currentSalary: e.target.value })} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <div>
                       <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Expected Salary</label>
                       <input type="text" placeholder="e.g. ₹20,000 / month" value={editForm.expectedSalary || ''} onChange={e => setEditForm({ ...editForm, expectedSalary: e.target.value })} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
                     </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Aadhaar Number (12 Digits)</label>
+                      <input type="text" maxLength={12} placeholder="12-digit Aadhaar" value={editForm.aadhaarNumber || ''} onChange={e => setEditForm({ ...editForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', fontFamily: 'monospace', fontWeight: '700', boxSizing: 'border-box' }} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0' }}>
+                    <input
+                      type="checkbox"
+                      id="editCareerVerified"
+                      checked={Boolean(editForm.isVerified)}
+                      onChange={e => setEditForm({ ...editForm, isVerified: e.target.checked })}
+                      style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                    />
+                    <label htmlFor="editCareerVerified" style={{ fontSize: '13px', fontWeight: '600', color: '#0F172A', cursor: 'pointer' }}>
+                      Mark Candidate Aadhaar as Verified
+                    </label>
                   </div>
 
                   <div>
@@ -2495,6 +2696,17 @@ const DirectoryRegistrations = () => {
                   </div>
 
                   <div>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Shop Location (Landmark / Maps Pin Link)</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Opposite Bus Stand or https://maps.google.com/..." 
+                      value={addForm.shopLocation || ''} 
+                      onChange={e => setAddForm({ ...addForm, shopLocation: e.target.value })} 
+                      style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} 
+                    />
+                  </div>
+
+                  <div>
                     <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Website or Social Link</label>
                     <input 
                       type="text" 
@@ -2737,6 +2949,19 @@ const DirectoryRegistrations = () => {
                       </select>
                     </div>
                     <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Current Salary</label>
+                      <input 
+                        type="text" 
+                        placeholder="e.g. ₹15,000 / month" 
+                        value={addForm.currentSalary || ''} 
+                        onChange={e => setAddForm({ ...addForm, currentSalary: e.target.value })} 
+                        style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} 
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div>
                       <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Expected Salary</label>
                       <input 
                         type="text" 
@@ -2744,6 +2969,17 @@ const DirectoryRegistrations = () => {
                         value={addForm.expectedSalary || ''} 
                         onChange={e => setAddForm({ ...addForm, expectedSalary: e.target.value })} 
                         style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} 
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Aadhaar Number (12 Digits)</label>
+                      <input 
+                        type="text" 
+                        maxLength={12}
+                        placeholder="12-digit Aadhaar" 
+                        value={addForm.aadhaarNumber || ''} 
+                        onChange={e => setAddForm({ ...addForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })} 
+                        style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', fontFamily: 'monospace', fontWeight: '700', boxSizing: 'border-box' }} 
                       />
                     </div>
                   </div>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { IndianRupee, Users, Store, Activity, Calendar, FileText, Settings, ArrowUpRight, ArrowDownRight, CreditCard, Clock, CheckCircle2, MapPin, UserCheck, Phone, Package, Archive, ShoppingCart, TrendingUp, ShieldCheck, Wrench, Sparkles, Upload, AlertTriangle, X, Eye, RefreshCw } from 'lucide-react';
 import SubscriptionRenewalModal from '@/components/SubscriptionRenewalModal';
+import { SocialLinksBar, SocialLinksInputs } from '@/components/SocialLinksBar';
 
 const TenantDashboard = () => {
   const navigate = useNavigate();
@@ -29,6 +30,12 @@ const TenantDashboard = () => {
   const [reuploadLoading, setReuploadLoading] = useState(false);
   const [reuploadError, setReuploadError] = useState('');
   const [reuploadSuccess, setReuploadSuccess] = useState('');
+
+  // Quick Social Links Modal State
+  const [showSocialModal, setShowSocialModal] = useState(false);
+  const [socialForm, setSocialForm] = useState({ youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' });
+  const [socialSaving, setSocialSaving] = useState(false);
+  const [socialError, setSocialError] = useState('');
 
   useEffect(() => {
     const fetchMe = async () => {
@@ -176,6 +183,52 @@ const TenantDashboard = () => {
     setShowReuploadModal(true);
   };
 
+  const openSocialModal = () => {
+    const existing = currentUser?.socialLinks || {};
+    setSocialForm({
+      youtube: existing.youtube || '',
+      facebook: existing.facebook || '',
+      instagram: existing.instagram || '',
+      linkedin: existing.linkedin || '',
+      whatsapp: existing.whatsapp || ''
+    });
+    setSocialError('');
+    setShowSocialModal(true);
+  };
+
+  const handleSaveSocialLinks = async (e) => {
+    e.preventDefault();
+    setSocialError('');
+    try {
+      setSocialSaving(true);
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ socialLinks: socialForm })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to update social links');
+      }
+      const updatedUser = {
+        ...currentUser,
+        socialLinks: data.socialLinks || socialForm
+      };
+      setCurrentUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event('userProfileUpdated'));
+      setShowSocialModal(false);
+    } catch (err) {
+      setSocialError(err.message || 'Failed to update social links');
+    } finally {
+      setSocialSaving(false);
+    }
+  };
+
   const handleReuploadFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -277,6 +330,13 @@ const TenantDashboard = () => {
               ? `Investor Portal • Transparent Financial & Operational Overview (View-Only)`
               : "Here's what's happening in your workspace today."}
           </p>
+          <div style={{ marginTop: '12px' }}>
+            <SocialLinksBar
+              socialLinks={currentUser?.socialLinks || {}}
+              isOwner={isOwnerRole}
+              onManage={openSocialModal}
+            />
+          </div>
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
           <button style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px', background: 'white', border: '1px solid #E2E8F0', borderRadius: '8px', color: '#0F172A', fontWeight: '500', fontSize: '14px', cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
@@ -968,6 +1028,98 @@ const TenantDashboard = () => {
                   }}
                 >
                   {reuploadLoading ? <><RefreshCw size={15} className="animate-spin" /> Uploading...</> : <><Upload size={15} /> Submit New Proof</>}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Manage Social & Website Links Modal */}
+      {showSocialModal && createPortal(
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(241, 245, 249, 0.6)',
+          backdropFilter: 'blur(3px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 99999,
+          padding: '20px'
+        }}>
+          <div style={{
+            background: 'white',
+            borderRadius: '18px',
+            border: '1px solid #E2E8F0',
+            maxWidth: '580px',
+            width: '100%',
+            padding: '26px',
+            boxShadow: '0 20px 50px rgba(15, 23, 42, 0.14)',
+            maxHeight: '90vh',
+            overflowY: 'auto'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0F172A' }}>
+                Website & Social Media Links
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSocialModal(false)}
+                style={{ background: '#F1F5F9', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {socialError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', fontWeight: '600', marginBottom: '14px' }}>
+                {socialError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveSocialLinks} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <SocialLinksInputs
+                value={socialForm}
+                onChange={setSocialForm}
+                maxLinks={5}
+                title="Connected Channels (Pro — All 5)"
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowSocialModal(false)}
+                  disabled={socialSaving}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '9px',
+                    border: '1px solid #CBD5E1',
+                    background: '#F1F5F9',
+                    color: '#475569',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={socialSaving}
+                  style={{
+                    padding: '10px 20px',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: '#2563EB',
+                    color: 'white',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    cursor: socialSaving ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {socialSaving ? 'Saving...' : 'Save Links'}
                 </button>
               </div>
             </form>

@@ -10,10 +10,16 @@ import {
   Award,
   Share2,
   GraduationCap,
-  Briefcase
+  Briefcase,
+  ShieldCheck,
+  CheckCircle2,
+  Upload,
+  Loader2,
+  FileText
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSelector from '@/components/LanguageSelector';
+import { SocialLinksBar, SocialLinksInputs } from '@/components/SocialLinksBar';
 
 const CareerProfileView = () => {
   const navigate = useNavigate();
@@ -25,6 +31,48 @@ const CareerProfileView = () => {
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [togglingStatus, setTogglingStatus] = useState(false);
+  const [uploadingModalAadhaar, setUploadingModalAadhaar] = useState(false);
+  const [modalAadhaarError, setModalAadhaarError] = useState('');
+
+  const handleModalAadhaarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setModalAadhaarError('File size exceeds 20MB.');
+      return;
+    }
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'application/pdf'];
+    if (!allowed.includes(file.type.toLowerCase())) {
+      setModalAadhaarError('Upload JPG, PNG, WEBP, or PDF.');
+      return;
+    }
+    setModalAadhaarError('');
+    setUploadingModalAadhaar(true);
+    try {
+      const token = localStorage.getItem('token');
+      const formData = new FormData();
+      formData.append('proof', file);
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/directory/upload-aadhaar-proof`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setModalAadhaarError(data.message || 'Upload failed.');
+      } else {
+        setEditForm(prev => ({
+          ...prev,
+          aadhaarProofUrl: data.fileUrl,
+          aadhaarProofName: data.originalName || file.name
+        }));
+      }
+    } catch (err) {
+      setModalAadhaarError('Network error uploading Aadhaar proof.');
+    } finally {
+      setUploadingModalAadhaar(false);
+    }
+  };
 
   useEffect(() => {
     fetchProfile();
@@ -49,7 +97,11 @@ const CareerProfileView = () => {
           jobCategory: cp.jobCategory || 'Commercial Driver & Transport',
           skills: cp.skills?.length ? cp.skills : (data.tags || []),
           experience: cp.experience || '1-2 Years',
+          currentSalary: cp.currentSalary || '',
           expectedSalary: cp.expectedSalary || '',
+          aadhaarNumber: cp.aadhaarNumber || '',
+          aadhaarProofUrl: cp.aadhaarProofUrl || '',
+          aadhaarProofName: cp.aadhaarProofName || '',
           city: cp.city || '',
           currentArea: cp.currentArea || '',
           pincode: cp.pincode || '',
@@ -61,6 +113,7 @@ const CareerProfileView = () => {
           drivingLicense: cp.drivingLicense || 'None',
           qualification: cp.qualification || '',
           bio: cp.bio || '',
+          socialLinks: cp.socialLinks || data.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' },
           isAvailableForHire: cp.isAvailableForHire !== false
         });
       } else {
@@ -124,11 +177,12 @@ const CareerProfileView = () => {
         },
         body: JSON.stringify(editForm)
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setShowEdit(false);
         fetchProfile();
       } else {
-        alert('Failed to update career profile');
+        alert(data.message || 'Failed to update career profile');
       }
     } catch (err) {
       console.error(err);
@@ -268,9 +322,20 @@ const CareerProfileView = () => {
           <div style={{ padding: '48px 28px 20px 28px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px' }}>
               <div>
-                <h1 style={{ fontSize: '22px', fontWeight: '800', color: '#0F172A', margin: '0 0 4px 0' }}>
-                  {name}
-                </h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                  <h1 style={{ fontSize: '22px', fontWeight: '800', color: '#0F172A', margin: 0 }}>
+                    {name}
+                  </h1>
+                  {cp.isVerified ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#EFF6FF', color: '#1E40AF', fontSize: '11.5px', fontWeight: '700', padding: '3px 10px', borderRadius: '14px', border: '1px solid #BFDBFE' }}>
+                      <ShieldCheck size={13} color="#2563EB" /> Aadhaar Verified
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#FEF3C7', color: '#92400E', fontSize: '11.5px', fontWeight: '700', padding: '3px 10px', borderRadius: '14px', border: '1px solid #FDE68A' }}>
+                      <Clock size={13} color="#D97706" /> Pending Admin Verification
+                    </span>
+                  )}
+                </div>
                 <p style={{ margin: 0, color: '#475569', fontSize: '15px', fontWeight: '600' }}>
                   {cp.jobCategory || 'General Staff'}
                 </p>
@@ -322,6 +387,15 @@ const CareerProfileView = () => {
                 </span>
               ))}
             </div>
+
+            {/* Social Media & Website Icons */}
+            <div style={{ marginTop: '14px' }}>
+              <SocialLinksBar
+                socialLinks={cp.socialLinks || profile?.socialLinks || {}}
+                isOwner
+                onManage={() => setShowEdit(true)}
+              />
+            </div>
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid #F1F5F9', margin: 0 }} />
@@ -362,6 +436,21 @@ const CareerProfileView = () => {
                 </div>
               </div>
             )}
+
+            {/* Current Salary */}
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Award size={18} />
+              </div>
+              <div>
+                <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748B', display: 'block', textTransform: 'uppercase' }}>
+                  Current Salary
+                </span>
+                <span style={{ fontSize: '13px', fontWeight: '700', color: '#0F172A' }}>
+                  {cp.currentSalary || 'Not specified'}
+                </span>
+              </div>
+            </div>
 
             {/* Expected Salary */}
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -421,6 +510,33 @@ const CareerProfileView = () => {
               <p style={{ margin: 0, fontSize: '14px', color: '#334155', lineHeight: '1.6', background: '#F8FAFC', padding: '14px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
                 {cp.bio}
               </p>
+            </div>
+          )}
+
+          {/* Aadhaar Card & Verification */}
+          {(cp.aadhaarNumber || cp.aadhaarProofUrl) && (
+            <div style={{ padding: '0 28px 24px 28px' }}>
+              <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748B', display: 'block', textTransform: 'uppercase', marginBottom: '8px' }}>
+                Aadhaar Identity & Verification
+              </span>
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <span style={{ fontSize: '11px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase', display: 'block' }}>Aadhaar Number</span>
+                  <span style={{ fontSize: '14px', fontWeight: '800', fontFamily: 'monospace', color: '#0F172A' }}>
+                    {cp.aadhaarNumber || 'Not provided'}
+                  </span>
+                </div>
+                {cp.aadhaarProofUrl && (
+                  <a
+                    href={cp.aadhaarProofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'white', border: '1px solid #CBD5E1', padding: '7px 12px', borderRadius: '8px', fontSize: '12.5px', fontWeight: '700', color: '#2563EB', textDecoration: 'none' }}
+                  >
+                    <FileText size={14} /> {cp.aadhaarProofName || 'View Aadhaar Proof'}
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -549,8 +665,44 @@ const CareerProfileView = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Expected Salary</label>
-                  <input type="text" placeholder="e.g. ₹20,000 / month" value={editForm.expectedSalary || ''} onChange={e => setEditForm({...editForm, expectedSalary: e.target.value})} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Current Salary</label>
+                  <input type="text" placeholder="e.g. ₹18,000 / month" value={editForm.currentSalary || ''} onChange={e => setEditForm({...editForm, currentSalary: e.target.value})} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Expected Salary</label>
+                <input type="text" placeholder="e.g. ₹25,000 / month" value={editForm.expectedSalary || ''} onChange={e => setEditForm({...editForm, expectedSalary: e.target.value})} style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box' }} />
+              </div>
+
+              {/* Aadhaar Number & Proof in Edit Modal */}
+              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: '#0F172A', marginBottom: '8px' }}>
+                  Aadhaar Verification Details
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>Aadhaar Number (12 Digits)</label>
+                    <input
+                      type="text"
+                      maxLength={12}
+                      placeholder="12-digit Aadhaar"
+                      value={editForm.aadhaarNumber || ''}
+                      onChange={e => setEditForm({...editForm, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12)})}
+                      style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', fontFamily: 'monospace', fontWeight: '700', background: 'white', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>Aadhaar Proof (Image / PDF)</label>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', height: '40px', background: 'white', border: '1.5px dashed #3B82F6', borderRadius: '8px', cursor: uploadingModalAadhaar ? 'not-allowed' : 'pointer', color: '#2563EB', fontSize: '12px', fontWeight: '600', padding: '0 8px' }}>
+                      {uploadingModalAadhaar ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {uploadingModalAadhaar ? 'Uploading...' : (editForm.aadhaarProofName || (editForm.aadhaarProofUrl ? 'Change Proof' : 'Upload Proof'))}
+                      </span>
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/jpg,application/pdf" disabled={uploadingModalAadhaar} onChange={handleModalAadhaarUpload} style={{ display: 'none' }} />
+                    </label>
+                    {modalAadhaarError && <span style={{ fontSize: '11px', color: '#EF4444', display: 'block', marginTop: '2px' }}>{modalAadhaarError}</span>}
+                  </div>
                 </div>
               </div>
 
@@ -578,6 +730,13 @@ const CareerProfileView = () => {
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Bio / Summary</label>
                 <textarea rows={3} placeholder="Tell employers about your key strengths and experience..." value={editForm.bio || ''} onChange={e => setEditForm({...editForm, bio: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', boxSizing: 'border-box', fontFamily: 'inherit' }} />
               </div>
+
+              <SocialLinksInputs
+                value={editForm.socialLinks || {}}
+                onChange={(links) => setEditForm({ ...editForm, socialLinks: links })}
+                maxLinks={2}
+                title="Social Media & Website Links (Any 2)"
+              />
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setShowEdit(false)} style={{ flex: 1, padding: '12px', background: 'white', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '13.5px', fontWeight: '600', color: '#475569', cursor: 'pointer' }}>

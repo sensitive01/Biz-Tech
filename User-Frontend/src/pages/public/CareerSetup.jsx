@@ -29,10 +29,12 @@ import {
   TrendingUp,
   Star,
   CheckCircle,
-  Menu
+  Menu,
+  Upload
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSelector from '@/components/LanguageSelector';
+import { SocialLinksInputs } from '@/components/SocialLinksBar';
 
 // Sector-specific skills dictionary for universal coverage
 const SECTOR_SKILLS_MAP = {
@@ -126,6 +128,7 @@ const CareerSetup = () => {
   const [experience, setExperience] = useState('1 - 2 Years');
   const [qualification, setQualification] = useState("Bachelor's Degree (Any)");
   const [drivingLicense, setDrivingLicense] = useState('None / Not Required');
+  const [currentSalary, setCurrentSalary] = useState('');
   const [expectedSalary, setExpectedSalary] = useState('');
   const [employmentType, setEmploymentType] = useState('Full-time');
   const [city, setCity] = useState('');
@@ -136,6 +139,12 @@ const CareerSetup = () => {
   const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
   const [bio, setBio] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [aadhaarProofUrl, setAadhaarProofUrl] = useState('');
+  const [aadhaarProofName, setAadhaarProofName] = useState('');
+  const [uploadingAadhaar, setUploadingAadhaar] = useState(false);
+  const [aadhaarError, setAadhaarError] = useState('');
+  const [socialLinks, setSocialLinks] = useState({ youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' });
   const [isAvailableForHire, setIsAvailableForHire] = useState(true);
 
   useEffect(() => {
@@ -174,13 +183,18 @@ const CareerSetup = () => {
         if (cp.experience) setExperience(cp.experience);
         if (cp.qualification) setQualification(cp.qualification);
         if (cp.drivingLicense) setDrivingLicense(cp.drivingLicense);
+        if (cp.currentSalary) setCurrentSalary(cp.currentSalary);
         if (cp.expectedSalary) setExpectedSalary(cp.expectedSalary);
+        if (cp.aadhaarNumber) setAadhaarNumber(cp.aadhaarNumber);
+        if (cp.aadhaarProofUrl) setAadhaarProofUrl(cp.aadhaarProofUrl);
+        if (cp.aadhaarProofName) setAadhaarProofName(cp.aadhaarProofName);
         if (cp.city) setCity(cp.city);
         if (cp.currentArea) setCurrentArea(cp.currentArea);
         if (cp.pincode) setPincode(cp.pincode);
         if (cp.availability) setAvailability(cp.availability);
         if (cp.employmentType) setEmploymentType(cp.employmentType);
         if (cp.bio) setBio(cp.bio);
+        setSocialLinks(cp.socialLinks || data.socialLinks || { youtube: '', facebook: '', instagram: '', linkedin: '', whatsapp: '' });
       } else {
         navigate('/login');
       }
@@ -207,12 +221,57 @@ const CareerSetup = () => {
     }
   };
 
+  const handleAadhaarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 20 * 1024 * 1024) {
+      setAadhaarError('Aadhaar proof file size must be under 20MB.');
+      return;
+    }
+
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'application/pdf'];
+    if (!allowed.includes(file.type.toLowerCase())) {
+      setAadhaarError('Please upload a valid image (PNG, JPG, WEBP) or PDF.');
+      return;
+    }
+
+    setAadhaarError('');
+    setUploadingAadhaar(true);
+    try {
+      const token = localStorage.getItem('token');
+      const formData = new FormData();
+      formData.append('proof', file);
+
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/directory/upload-aadhaar-proof`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAadhaarError(data.message || 'Failed to upload Aadhaar proof');
+      } else {
+        setAadhaarProofUrl(data.fileUrl);
+        setAadhaarProofName(data.originalName || file.name);
+      }
+    } catch (err) {
+      setAadhaarError('Network error uploading Aadhaar proof.');
+    } finally {
+      setUploadingAadhaar(false);
+    }
+  };
+
   // Step Validation
   const validateStep = (stepIdx) => {
     setError('');
     if (stepIdx === 0) {
       if (!fullName.trim()) {
         setError('Please enter your full legal name to proceed.');
+        return false;
+      }
+      if (aadhaarNumber.trim() && !/^[0-9]{12}$/.test(aadhaarNumber.replace(/\D/g, ''))) {
+        setError('Invalid Aadhaar Card Number. Must be exactly 12 digits.');
         return false;
       }
     } else if (stepIdx === 1) {
@@ -263,6 +322,13 @@ const CareerSetup = () => {
       return;
     }
 
+    const cleanAadhaar = aadhaarNumber.replace(/\D/g, '');
+    if (cleanAadhaar && !/^[0-9]{12}$/.test(cleanAadhaar)) {
+      setError('Invalid Aadhaar Card Number. Must be exactly 12 digits.');
+      setCurrentStep(0);
+      return;
+    }
+
     const resolvedJobTitle = jobTitle.trim() || selectedSector;
     setLoading(true);
 
@@ -275,7 +341,11 @@ const CareerSetup = () => {
         experience,
         qualification,
         drivingLicense,
+        currentSalary: currentSalary.trim(),
         expectedSalary: expectedSalary.trim(),
+        aadhaarNumber: cleanAadhaar,
+        aadhaarProofUrl: aadhaarProofUrl.trim(),
+        aadhaarProofName: aadhaarProofName.trim(),
         employmentType,
         city: city.trim(),
         currentArea: currentArea.trim(),
@@ -285,6 +355,7 @@ const CareerSetup = () => {
         whatsappNumber: sameAsPhone ? phone : (whatsapp.trim() || phone),
         email: email.trim(),
         bio: bio.trim(),
+        socialLinks,
         isAvailableForHire
       };
 
@@ -746,6 +817,87 @@ const CareerSetup = () => {
                     If left blank, your selected sector name will be used as your headline title.
                   </span>
                 </div>
+
+                {/* Aadhaar Number & Document Upload (Unique + Admin Verification) */}
+                <div style={{ background: 'rgba(37, 99, 235, 0.03)', padding: '18px', borderRadius: '14px', border: '1.5px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: '800', color: 'var(--text-title)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <ShieldCheck size={16} color="#2563EB" /> Aadhaar Card & Identity Verification
+                  </div>
+                  <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    Provide your unique 12-digit Aadhaar number and upload your Aadhaar card proof for official verification by platform administrators.
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '14px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-title)', marginBottom: '6px' }}>
+                        Aadhaar Card Number (12 Digits)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={12}
+                        placeholder="e.g. 123456789012"
+                        value={aadhaarNumber}
+                        onChange={e => setAadhaarNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                        style={{
+                          width: '100%',
+                          height: '44px',
+                          padding: '0 12px',
+                          borderRadius: '10px',
+                          border: '1.5px solid var(--border-color)',
+                          fontSize: '14px',
+                          fontWeight: '700',
+                          letterSpacing: '1.5px',
+                          fontFamily: 'monospace',
+                          color: 'var(--text-title)',
+                          background: 'var(--card-bg)',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'block', marginTop: '4px' }}>
+                        Must be 12 numeric digits and unique across candidates.
+                      </span>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--text-title)', marginBottom: '6px' }}>
+                        Upload Aadhaar Card Proof (Image or PDF)
+                      </label>
+                      {aadhaarProofUrl ? (
+                        <div style={{ background: 'var(--card-bg)', border: '1.5px solid #BBF7D0', borderRadius: '10px', padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: '700', color: '#166534', display: 'flex', alignItems: 'center', gap: '5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <CheckCircle2 size={15} color="#16A34A" /> {aadhaarProofName || 'Aadhaar Proof Uploaded'}
+                          </span>
+                          <label style={{ cursor: 'pointer', background: '#EFF6FF', color: '#2563EB', border: '1px solid #BFDBFE', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '700', flexShrink: 0 }}>
+                            Change
+                            <input type="file" accept="image/png,image/jpeg,image/webp,image/jpg,application/pdf" onChange={handleAadhaarUpload} style={{ display: 'none' }} />
+                          </label>
+                        </div>
+                      ) : (
+                        <label style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          height: '44px',
+                          background: 'var(--card-bg)',
+                          border: '1.5px dashed #93C5FD',
+                          borderRadius: '10px',
+                          cursor: uploadingAadhaar ? 'not-allowed' : 'pointer',
+                          color: '#2563EB',
+                          fontSize: '12.5px',
+                          fontWeight: '700',
+                          padding: '0 12px'
+                        }}>
+                          {uploadingAadhaar ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                          <span>{uploadingAadhaar ? 'Uploading Aadhaar...' : 'Click to Upload Aadhaar Proof'}</span>
+                          <input type="file" accept="image/png,image/jpeg,image/webp,image/jpg,application/pdf" disabled={uploadingAadhaar} onChange={handleAadhaarUpload} style={{ display: 'none' }} />
+                        </label>
+                      )}
+                      {aadhaarError && <span style={{ fontSize: '11.5px', color: '#EF4444', fontWeight: '600', display: 'block', marginTop: '4px' }}>{aadhaarError}</span>}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1004,6 +1156,34 @@ const CareerSetup = () => {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
                   
+                  {/* Current Salary */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-title)', marginBottom: '8px' }}>
+                      Current Salary (Monthly INR)
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <IndianRupee size={18} color="#64748B" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
+                      <input
+                        type="text"
+                        placeholder="e.g. ₹18,000 / month or Fresher"
+                        value={currentSalary}
+                        onChange={e => setCurrentSalary(e.target.value)}
+                        style={{
+                          width: '100%',
+                          height: '46px',
+                          padding: '0 16px 0 42px',
+                          borderRadius: '10px',
+                          border: '1.5px solid var(--border-color)',
+                          fontSize: '13.5px',
+                          fontWeight: '600',
+                          color: 'var(--text-title)',
+                          background: 'var(--card-bg)',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                    </div>
+                  </div>
+
                   {/* Expected Salary */}
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-title)', marginBottom: '8px' }}>
@@ -1032,6 +1212,9 @@ const CareerSetup = () => {
                     </div>
                   </div>
 
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
                   {/* Employment Type */}
                   <div>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--text-title)', marginBottom: '8px' }}>
@@ -1284,6 +1467,14 @@ const CareerSetup = () => {
                   />
                 </div>
 
+                {/* Social Media & Website Links (Any 2 for Free Plan) */}
+                <SocialLinksInputs
+                  value={socialLinks}
+                  onChange={setSocialLinks}
+                  maxLinks={2}
+                  title="Website & Social Media Links (Any 2)"
+                />
+
                 {/* Actively Available for Hire Switch */}
                 <div style={{
                   background: isAvailableForHire ? '#F0FDF4' : 'rgba(0,0,0,0.03)',
@@ -1409,9 +1600,19 @@ const CareerSetup = () => {
                       <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', background: 'rgba(0,0,0,0.04)', padding: '4px 10px', borderRadius: '8px' }}>
                         {employmentType}
                       </span>
+                      {currentSalary && (
+                        <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#F1F5F9', padding: '4px 10px', borderRadius: '8px' }}>
+                          Current: ₹ {currentSalary}
+                        </span>
+                      )}
                       {expectedSalary && (
                         <span style={{ fontSize: '12px', fontWeight: '800', color: '#166534', background: '#DCFCE7', padding: '4px 10px', borderRadius: '8px' }}>
-                          ₹ {expectedSalary}
+                          Expected: ₹ {expectedSalary}
+                        </span>
+                      )}
+                      {aadhaarNumber && (
+                        <span style={{ fontSize: '12px', fontWeight: '700', color: '#1E40AF', background: '#EFF6FF', padding: '4px 10px', borderRadius: '8px' }}>
+                          Aadhaar Added (Pending Admin Verification)
                         </span>
                       )}
                     </div>

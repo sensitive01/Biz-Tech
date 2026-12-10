@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import ThemeToggle from '@/components/ThemeToggle';
+import { SocialLinksInputs } from '@/components/SocialLinksBar';
 
 // Group 1: Businesses that Sell Only Products Categories (9 Multi-select Categories)
 const PRODUCT_CATEGORIES = [
@@ -948,6 +949,14 @@ const Onboarding = () => {
     };
   });
 
+  const [socialLinks, setSocialLinks] = useState({
+    youtube: '',
+    facebook: '',
+    instagram: '',
+    linkedin: '',
+    whatsapp: ''
+  });
+
   const [panChecking, setPanChecking] = useState(false);
   const [panCheckResult, setPanCheckResult] = useState(null);
 
@@ -1317,6 +1326,17 @@ const Onboarding = () => {
       state: finalState || prev.state,
       pincode: finalPincode || prev.pincode
     }));
+
+    const existingSocial = u.socialLinks || u.businessProfile?.socialLinks;
+    if (existingSocial && typeof existingSocial === 'object') {
+      setSocialLinks(prev => ({
+        youtube: existingSocial.youtube || prev.youtube || '',
+        facebook: existingSocial.facebook || prev.facebook || '',
+        instagram: existingSocial.instagram || prev.instagram || '',
+        linkedin: existingSocial.linkedin || prev.linkedin || '',
+        whatsapp: existingSocial.whatsapp || prev.whatsapp || ''
+      }));
+    }
 
     if (existingPan && existingPan.length === 10) {
       setPanCheckResult({ checked: true, exists: false, message: 'PAN is registered with your account.' });
@@ -1905,6 +1925,7 @@ const Onboarding = () => {
       address: `${businessInfo.address}, ${businessInfo.city}, ${businessInfo.state} - ${businessInfo.pincode}`,
       regNo: businessInfo.regNo,
       phone: businessInfo.phone,
+      socialLinks,
       offeringType,
       businessOfferingType: offeringType,
       category: selectedFinalCategory,
@@ -2546,6 +2567,14 @@ const Onboarding = () => {
                   />
                 </div>
               </div>
+
+              {/* Pro Website & Social Media Links (All 5 Unlocked) */}
+              <SocialLinksInputs
+                value={socialLinks}
+                onChange={setSocialLinks}
+                maxLinks={5}
+                title="Website & Social Media Links (All 5 Pro Channels)"
+              />
             </div>
           )}
 

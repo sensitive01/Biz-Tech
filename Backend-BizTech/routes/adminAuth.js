@@ -330,6 +330,22 @@ router.put('/directory/verify-business/:id', async (req, res) => {
   }
 });
 
+// @route   PUT /api/admin/directory/verify-career/:id
+// @desc    Toggle verified badge for career candidate (Aadhaar verification)
+router.put('/directory/verify-career/:id', async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (!user.careerProfile) user.careerProfile = {};
+    user.careerProfile.isVerified = !Boolean(user.careerProfile.isVerified);
+    await user.save();
+    res.json({ message: 'Candidate verification status updated', isVerified: user.careerProfile.isVerified });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Failed to update candidate verification' });
+  }
+});
+
 // @route   PUT /api/admin/directory/toggle-hire-status/:id
 // @desc    Toggle hire status for career candidate
 router.put('/directory/toggle-hire-status/:id', async (req, res) => {
@@ -356,7 +372,8 @@ router.put('/directory/business/:id', async (req, res) => {
 
     const {
       businessName, category, tags, ownerName, contactPhone, whatsappNumber,
-      email, address, city, state, pincode, websiteOrSocial, description, isVerified
+      email, address, city, state, pincode, shopLocation, shopImages,
+      websiteOrSocial, description, panNumber, panProofUrl, panProofName, isVerified
     } = req.body;
 
     if (!user.businessProfile) user.businessProfile = {};
@@ -383,6 +400,8 @@ router.put('/directory/business/:id', async (req, res) => {
     if (city !== undefined) user.businessProfile.city = city;
     if (state !== undefined) user.businessProfile.state = state;
     if (pincode !== undefined) user.businessProfile.pincode = pincode;
+    if (shopLocation !== undefined) user.businessProfile.shopLocation = shopLocation;
+    if (Array.isArray(shopImages)) user.businessProfile.shopImages = shopImages.slice(0, 10).filter(Boolean);
     if (websiteOrSocial !== undefined) user.businessProfile.websiteOrSocial = websiteOrSocial;
     if (description !== undefined) user.businessProfile.description = description;
     if (panNumber !== undefined) user.businessProfile.panNumber = panNumber.trim().toUpperCase();
@@ -409,10 +428,29 @@ router.put('/directory/career/:id', async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const {
-      fullName, jobCategory, skills, experience, expectedSalary, city, currentArea,
+      fullName, jobCategory, skills, experience, currentSalary, expectedSalary, city, currentArea,
       pincode, contactPhone, whatsappNumber, email, availability, employmentType,
-      drivingLicense, qualification, bio, isAvailableForHire
+      drivingLicense, qualification, bio, isAvailableForHire,
+      aadhaarNumber, aadhaarProofUrl, aadhaarProofName, isVerified
     } = req.body;
+
+    let cleanAadhaar;
+    if (aadhaarNumber !== undefined) {
+      cleanAadhaar = String(aadhaarNumber).replace(/\D/g, '');
+      if (cleanAadhaar) {
+        if (!/^[0-9]{12}$/.test(cleanAadhaar)) {
+          return res.status(400).json({ message: 'Invalid Aadhaar number format. Must be exactly 12 digits.' });
+        }
+        const existingAadhaar = await User.findOne({
+          _id: { $ne: user._id },
+          accountType: 'free_career',
+          'careerProfile.aadhaarNumber': cleanAadhaar
+        });
+        if (existingAadhaar) {
+          return res.status(400).json({ message: `Aadhaar Number (${cleanAadhaar}) is already registered by another candidate.` });
+        }
+      }
+    }
 
     if (!user.careerProfile) user.careerProfile = {};
     if (fullName !== undefined) {
@@ -425,6 +463,7 @@ router.put('/directory/career/:id', async (req, res) => {
       user.tags = skills;
     }
     if (experience !== undefined) user.careerProfile.experience = experience;
+    if (currentSalary !== undefined) user.careerProfile.currentSalary = currentSalary;
     if (expectedSalary !== undefined) user.careerProfile.expectedSalary = expectedSalary;
     if (city !== undefined) user.careerProfile.city = city;
     if (currentArea !== undefined) user.careerProfile.currentArea = currentArea;
@@ -443,6 +482,10 @@ router.put('/directory/career/:id', async (req, res) => {
     if (drivingLicense !== undefined) user.careerProfile.drivingLicense = drivingLicense;
     if (qualification !== undefined) user.careerProfile.qualification = qualification;
     if (bio !== undefined) user.careerProfile.bio = bio;
+    if (cleanAadhaar !== undefined) user.careerProfile.aadhaarNumber = cleanAadhaar;
+    if (aadhaarProofUrl !== undefined) user.careerProfile.aadhaarProofUrl = aadhaarProofUrl;
+    if (aadhaarProofName !== undefined) user.careerProfile.aadhaarProofName = aadhaarProofName;
+    if (isVerified !== undefined) user.careerProfile.isVerified = Boolean(isVerified);
     if (isAvailableForHire !== undefined) user.careerProfile.isAvailableForHire = Boolean(isAvailableForHire);
 
     await user.save();
@@ -467,6 +510,8 @@ router.post('/directory/business', async (req, res) => {
       city,
       state,
       pincode,
+      shopLocation,
+      shopImages,
       category,
       tags,
       websiteOrSocial,
@@ -546,6 +591,8 @@ router.post('/directory/business', async (req, res) => {
         city: city?.trim() || '',
         state: state?.trim() || '',
         pincode: pincode?.trim() || '',
+        shopLocation: shopLocation?.trim() || '',
+        shopImages: Array.isArray(shopImages) ? shopImages.slice(0, 10).filter(Boolean) : [],
         websiteOrSocial: websiteOrSocial?.trim() || '',
         description: description?.trim() || '',
         panNumber: cleanPan,
@@ -580,12 +627,32 @@ router.post('/directory/career', async (req, res) => {
       qualification,
       employmentType,
       availability,
+      currentSalary,
       expectedSalary,
       drivingLicense,
       skills,
       bio,
+      aadhaarNumber,
+      aadhaarProofUrl,
+      aadhaarProofName,
+      isVerified,
       isAvailableForHire
     } = req.body;
+
+    let cleanAadhaar = '';
+    if (aadhaarNumber && String(aadhaarNumber).trim()) {
+      cleanAadhaar = String(aadhaarNumber).replace(/\D/g, '');
+      if (!/^[0-9]{12}$/.test(cleanAadhaar)) {
+        return res.status(400).json({ message: 'Invalid Aadhaar format. Must be exactly 12 digits.' });
+      }
+      const existingAadhaar = await User.findOne({
+        accountType: 'free_career',
+        'careerProfile.aadhaarNumber': cleanAadhaar
+      });
+      if (existingAadhaar) {
+        return res.status(400).json({ message: `Aadhaar Number (${cleanAadhaar}) is already registered by another candidate.` });
+      }
+    }
 
     if (!fullName || !fullName.trim()) {
       return res.status(400).json({ message: 'Candidate full name is required.' });
@@ -624,6 +691,7 @@ router.post('/directory/career', async (req, res) => {
         jobCategory: jobCategory?.trim() || 'General Work',
         skills: Array.isArray(skills) ? skills : [],
         experience: experience?.trim() || 'Fresher',
+        currentSalary: currentSalary?.trim() || '',
         expectedSalary: expectedSalary?.trim() || 'Negotiable',
         city: city?.trim() || '',
         currentArea: currentArea?.trim() || '',
@@ -636,6 +704,10 @@ router.post('/directory/career', async (req, res) => {
         drivingLicense: drivingLicense?.trim() || 'None',
         qualification: qualification?.trim() || '',
         bio: bio?.trim() || '',
+        aadhaarNumber: cleanAadhaar,
+        aadhaarProofUrl: aadhaarProofUrl || '',
+        aadhaarProofName: aadhaarProofName || '',
+        isVerified: Boolean(isVerified),
         isAvailableForHire: isAvailableForHire !== false
       }
     });
